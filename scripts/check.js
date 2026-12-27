@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const runs=require('node:vm').runInNewContext(fs.readFileSync('public/data/runs.js','utf8')+'RUNS');
+assert.equal(new Set(runs.map(r=>r.id)).size,runs.length);
+for(const r of runs){
+ assert.ok([120,1800,14400,86400].includes(r.duration_secs));
+ assert.match(r.file,/^[a-zA-Z0-9_.-]+$/);
+ const idx=k=>r.fields.indexOf(k);
+ let previous=0;
+ for(const p of r.points){
+  assert.equal(p.length,r.fields.length);
+  assert.ok(p.every(x=>x===null||Number.isFinite(x)));
+  assert.ok(p[idx('elapsed_s')]>previous);
+  previous=p[idx('elapsed_s')];
+ }
+ if(r.id.startsWith('bench_rm')){
+  assert.equal(r.points.at(-1)[idx('unique_torrents')],r.unique_torrents);
+  assert.equal(r.points.at(-1)[idx('metadata_success')],r.crawl_stats.metadata_success);
+ }
+ assert.ok(!/real_sample_torrents|info_hash|listen_v4|listen_v6|bootstrap_nodes/.test(JSON.stringify(r)));
+}
+const day=runs.find(r=>r.id==='bench_rm9_p43_24h');
+assert.equal(day.unique_torrents,2692946);
+assert.equal(day.points.length,1427);
+console.log(runs.length,'runs,',runs.reduce((n,r)=>n+r.points.length,0),'windows');

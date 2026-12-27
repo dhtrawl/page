@@ -1,0 +1,148 @@
+'use strict';
+const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
+const periods={120:'120 s',1800:'30 min',14400:'4 h',86400:'24 h'};
+const rate=r=>r.unique_torrents_per_sec;
+const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
+const pct=(x,y)=>x==null||!y?'—':fmt(100*x/y,2)+'%';
+const diff=(x,y)=>x==null||y==null?null:x-y;
+let en=localStorage.getItem('lang')==='en', run=RUNS.find(r=>r.id===location.hash.slice(1))||RUNS[0];
+const t=(zh,eng)=>en?eng:zh, group=()=>RUNS.filter(r=>r.duration_secs===run.duration_secs);
+let ref=group().find(r=>r!==run),metric='interval_torrents_per_sec',tab=0,chart;
+const rows=r=>r.points.map(p=>Object.fromEntries(r.fields.map((k,i)=>[k,p[i]])));
+const peak=r=>Math.max(...r.points.map(p=>p[r.fields.indexOf('cpu_percent_approx')]??p[r.fields.indexOf('cpu')]??-1));
+const option=(v,label,active)=>'<option value="'+v+'" '+(active?'selected':'')+'>'+label+'</option>';
+function choices(id,items,selected,change){
+ $(id).innerHTML=items.map(([k,v])=>option(k,v,k===selected)).join('');
+ $(id).onchange=e=>change(e.target.value);
+}
+function buttons(id,items,active,change){
+ $(id).replaceChildren(...items.map(([key,label])=>{
+  const b=document.createElement('button');b.textContent=label;b.className=active===key?'on':'';
+  b.onclick=()=>change(key);return b;
+ }));
+}
+function select(r,scroll=false){
+ const old=run;run=r;
+ if(old!==r)ref=old.duration_secs===r.duration_secs?old:group().find(a=>a!==r);
+ history.replaceState(null,'','#'+run.id);render();
+ if(scroll)window.scrollTo({top:0,behavior:'smooth'});
+}
+function cards(id,list){
+ $(id).innerHTML=list.map(([name,value,desc,unit])=>'<div class="card"><span>'+name+'</span><i>'+unit+'</i><b>'+value+'</b><div>'+desc+'</div></div>').join('');
+}
+function render(){
+ document.documentElement.lang=en?'en':'zh-CN';txt('lang',en?'中文':'EN');
+ $('nav').innerHTML=['top','detail','archive'].map((k,i)=>'<a href="#'+k+'">'+[t('总览','Overview'),t('运行详情','Diagnostics'),t('历史数据','Archive')][i]+'</a>').join('');
+ txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
+ txt('sub','1 vCPU   /   512 MiB   /   Debian 12   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
+ buttons('periods',Object.entries(periods),String(run.duration_secs),k=>select(RUNS.find(r=>r.duration_secs===+k)));
+ choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
+ txt('download','↓  '+t('运行数据','Run')+' JSON');
+ const s=run.crawl_stats,p=peak(run),u=run.unique_torrents;
+ cards('cards',[
+ [t('去重均速','Unique rate'),fmt(rate(run),2),run.label+'  /  '+periods[run.duration_secs],'UNIQ/S'],
+ [t('唯一种子','Unique torrents'),fmt(u),t('重复产出  ','Duplicates  ')+fmt(run.duplicate_torrents),'TOTAL'],
+ [t('平均 CPU','Mean CPU'),fmt(run.cpu_percent_approx,2)+'%',t('窗口峰值  ','Window peak  ')+(p<0?'—':fmt(p,2)+'%'),'CPU'],
+ [t('峰值内存','Peak RSS'),fmt(run.peak_rss_mib,1),t('结束时  ','Final  ')+fmt(run.rss_mib,1)+' MiB','MiB']]);
+ txt('rankTitle',t('同档均速排名','Rate by run')+'  ·  '+periods[run.duration_secs]);
+ $('ranks').innerHTML=group().map((r,i)=>'<button class="rank '+(r===run?'on':'')+'"><span class="row"><span>'+String(i+1).padStart(2,'0')+'　'+r.label+'</span><strong>'+fmt(rate(r),2)+'</strong></span><div class="track"><div style="width:'+100*rate(r)/rate(group()[0])+'%"></div></div></button>').join('');
+ [...$('ranks').children].forEach((el,i)=>el.onclick=()=>select(group()[i]));
+ txt('chartTitle',t('运行曲线','Run profile'));
+ const metrics=[['interval_torrents_per_sec',t('吞吐量','Throughput')+' /s'],['total_torrents',t('累计产出','Cumulative')],['rss_mib','RSS · MiB'],['cpu_percent_approx','CPU · %'],['ktable_nodes','KTable · Nodes'],['ktable_hashes','KTable · Hashes'],['metadata_processed',t('累计处理','Metadata processed')],['metadata_retry_success',t('累计重试成功','Retry successes')]];
+ const available=metrics.filter(([k])=>run.fields.includes(k)||(k==='cpu_percent_approx'&&run.fields.includes('cpu')));
+ if(!available.some(([k])=>k===metric))metric=available[0][0];
+ choices('metric',available,metric,k=>{metric=k;plot()});
+ choices('compare',[['',t('不对比','No comparison')],...group().filter(r=>r!==run).map(r=>[r.id,t('对比 · ','Compare · ')+r.label])],ref?.id||'',k=>{ref=RUNS.find(r=>r.id===k);plot()});
+ plot();
+ txt('details',t('运行详情','Diagnostics')+'  /  '+run.label+' · '+periods[run.duration_secs]);
+ txt('runId',(run.commit?run.commit+'  /  ':'')+run.file);
+ cards('diagnostics',[
+ [t('采样成功率','Sample success'),pct(s.sample_ok,s.sample_ok+s.sample_fail),fmt(s.sample_ok)+t(' 次成功',' succeeded'),'BEP 51'],
+ [t('新 Hash 占比','New hash share'),pct(s.sample_hashes_new,s.sample_hashes_new+s.sample_hashes_ignored),fmt(s.sample_hashes_new)+t(' 个新 Hash',' new hashes'),'HASH'],
+ [t('查询成功率','Query success'),pct(s.get_peers_ok,s.get_peers_ok+s.get_peers_fail),fmt(s.get_peers_ok)+t(' 次成功',' succeeded'),'PEERS'],
+ [t('元数据转化率','Metadata yield'),pct(s.metadata_success,s.metadata_processed),fmt(s.metadata_success)+' / '+fmt(s.metadata_processed),'META']]);
+ details();txt('history',t('历史数据','Run archive'));txt('csv',t('↓ 导出筛选结果','↓ Export results')+' CSV');
+ $('search').placeholder=t('搜索阶段、提交或文件名','Phase, commit or filename');
+ choices('filter',[['',t('全部时长','All durations')],...Object.entries(periods)],$('filter').value,archive);
+ archive();
+ txt('foot',t('数据来自公网 DHT 的独立爬虫测试，未计入模拟实验。各轮网络条件不同，同档按全程去重均速排序。曲线使用各窗口原始产出，窗口峰值取自已保存的 CPU 样本。缺失值用 — 表示。下载文件仅含汇总与数值时序。','Public DHT crawl runs only. Simulations excluded. Network conditions vary. Rankings use unique throughput over the full run. Curves show reported intervals. CPU peaks use saved windows. A dash indicates missing data. Downloads contain aggregate diagnostics and numeric samples.'));
+}
+function plot(){
+ chart?.destroy();
+ const delta=ref?100*(rate(run)/rate(ref)-1):0;
+ $('delta').innerHTML=ref?'<div class="delta"><span>'+t('去重均速对比','Unique rate vs')+' · '+ref.label+'</span><b>'+(delta>=0?'+':'')+fmt(delta,2)+'%</b><span>'+t('唯一种子差额 ','Unique difference ')+(run.unique_torrents>ref.unique_torrents?'+':'')+fmt(run.unique_torrents-ref.unique_torrents)+'</span></div>':'';
+
+ const scale=run.duration_secs>=3600?3600:run.duration_secs>=1800?60:1,unit=scale===3600?'h':scale===60?'m':'s';
+ const colors=['#51e0be','#81acff'];
+ const lines=[run,ref].filter(Boolean).map((r,i)=>{
+  const key=metric==='cpu_percent_approx'&&!r.fields.includes(metric)?'cpu':metric;
+  const raw=rows(r).filter(x=>x[key]!=null);
+  return {label:r.label,data:raw.map(x=>({x:x.elapsed_s/scale,y:x[key]})),borderColor:colors[i],pointRadius:raw.length<10?3:0,pointHoverRadius:4,borderWidth:i?1.5:2,fill:!i,backgroundColor:ctx=>{
+   const g=ctx.chart.ctx.createLinearGradient(0,0,0,280);g.addColorStop(0,colors[i]+'42');g.addColorStop(1,colors[i]+'00');return g;
+  }};
+ });
+ $('legend').innerHTML=lines.map(l=>'<span style="color:'+l.borderColor+'">'+l.label+(l.data.length?'':t(' · 无记录',' · unavailable'))+'</span>').join('');
+ txt('resolution',run.points.length+t(' 个窗口 · 横轴为运行时间',' windows · elapsed time')+' ('+unit+')');
+ const axis={grid:{color:'#20313e'},ticks:{color:'#9daebe',maxTicksLimit:8}};
+ chart=new Chart($('chart'),{type:'line',data:{datasets:lines.reverse()},options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>fmt(items[0].parsed.x,3)+' '+unit,label:item=>item.dataset.label+'  '+fmt(item.parsed.y,2)}}},scales:{x:{...axis,type:'linear',min:0,max:Math.max(run.duration_secs,...[run,ref].filter(Boolean).map(r=>r.points.at(-1)[r.fields.indexOf('elapsed_s')]))/scale,ticks:{...axis.ticks,callback:x=>fmt(x)+unit}},y:{...axis,beginAtZero:true}}}});
+}
+function table(headers,body){
+ return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+function details(){
+ buttons('tabs',[[0,t('失败与重试','Retries')],[1,t('采样窗口','Windows')],[2,t('全部指标','Counters')]],tab,k=>{tab=k;details()});
+ const s=run.crawl_stats;
+ let note='',html='';
+ if(tab===0){
+  note=t('这里统计的是处理事件。同一个 Hash 可以多次失败，重试派发后也可能没有获得 Peer。现有日志无法计算失败后重新活跃的独立资源数。','Events can repeat for one hash. Dispatched retries may return no peers. These counters cannot identify how many distinct failed resources later became active.');
+  const keys=['metadata_failed','metadata_all_peers_failed','metadata_no_peers','metadata_retries_sent','metadata_retry_success','metadata_duplicate_skipped','peer_timeout','inbound_get_peers_enqueued','inbound_direct_peer_success','ignore_hashes_rotations','metadata_seen_rotations'];
+  const names=t(['元数据获取失败','所有 Peer 失败','无 Peer','重试派发','重试成功','元数据去重跳过','Peer 超时','被动查询入队','入站直连成功','Hash 过滤器轮换','元数据过滤器轮换'],['Metadata failures','All peers failed','No peers','Retries sent','Retry successes','Duplicates skipped','Peer timeouts','Inbound queries queued','Direct successes','Hash rotations','Metadata rotations']);
+  html=table([t('事件','Event'),run.label,...(ref?[ref.label]:[]),t('计数器','Counter')],keys.map((k,i)=>[names[i],fmt(s[k]),...(ref?[fmt(ref.crawl_stats[k])]:[]),'<code>'+k+'</code>']));
+ }else if(tab===1){
+  note=t('每行对应一个实际采样窗口。新增、处理、成功与重试列由累计计数差分得到。旧版最后一个窗口可能早于运行终点。','Each row represents a recorded interval. New hashes, processed, successful and retry counts are differences of cumulative values. Older series can end before the run summary.');
+  html=table(t(['已运行 (s)','产出/s','累计产出','CPU %','RSS MiB','新增 Hash','元数据处理','成功','重试派发','重试成功','节点'],['Elapsed (s)','Rate /s','Total','CPU %','RSS MiB','New hashes','Processed','Success','Retries','Retry OK','Nodes']),rows(run).map((x,i,a)=>[fmt(x.elapsed_s,2),fmt(x.interval_torrents_per_sec,2),fmt(x.total_torrents),fmt(x.cpu_percent_approx??x.cpu,2),fmt(x.rss_mib,1),...['sample_hashes_new','metadata_processed','metadata_success','metadata_retries_sent','metadata_retry_success'].map(k=>fmt(diff(x[k],i?a[i-1][k]:0))),fmt(x.ktable_nodes)]));
+ }else{
+  const items=[];
+  for(const [k,v] of Object.entries(run)){
+   if(typeof v==='number'||typeof v==='boolean')items.push(['run',k,v]);
+   else if(v&&!Array.isArray(v)&&typeof v==='object')for(const [key,value] of Object.entries(v))items.push([k,key,value]);
+  }
+  note='Version '+run.version+' · '+run.file+(run.modified_utc?' · '+t('文件修改时间 ','File modified ')+run.modified_utc:'');
+  html=table([t('指标','Metric'),t('分组','Group'),t('原始值','Value')],items.map(([g,k,v])=>['<code>'+k+'</code>',g,v]));
+ }
+ $('data').innerHTML='<p>'+note+'</p><div class="scroll">'+html+'</div>';
+}
+function save(content,name,type){
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([content],{type}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function archive(){
+ const query=$('search').value.trim().toLowerCase();
+ const list=RUNS.filter(r=>(!$('filter').value||r.duration_secs===+$('filter').value)&&[r.file,r.label,r.commit].join(' ').toLowerCase().includes(query));
+ txt('count',list.length+' / '+RUNS.length);
+ $('table').innerHTML=table(t(['运行','时长','均速 /s','唯一种子','CPU %','峰值 MiB','元数据成功率','UDP 接收错误','窗口','提交'],['Run','Duration','Rate /s','Unique','CPU %','Peak MiB','Meta yield','UDP buffer errors','Windows','Commit']),list.map(r=>['<button>'+r.label+' ↗</button>',periods[r.duration_secs],fmt(rate(r),2),fmt(r.unique_torrents),fmt(r.cpu_percent_approx,2),fmt(r.peak_rss_mib,1),pct(r.crawl_stats.metadata_success,r.crawl_stats.metadata_processed),fmt(r.udp_rcvbuf_errors_delta),r.points.length,r.commit||'—']));
+ [...$('table').querySelectorAll('button')].forEach((b,i)=>{b.onclick=()=>select(list[i],true);if(list[i]===run)b.closest('tr').className='selected'});
+ $('csv').onclick=()=>{
+  const records=list.map(r=>({...Object.fromEntries(Object.entries(r).filter(([,v])=>typeof v!=='object')),...r.crawl_stats}));
+  const keys=Array.from(new Set(records.flatMap(Object.keys)));
+  save([keys.join(','),...records.map(r=>keys.map(k=>r[k]??'').join(','))].join('\r\n'),'dhtrawl.csv','text/csv');
+ };
+ $('csv').disabled=!list.length;
+}
+function mesh(){
+ const c=$('mesh'),w=c.clientWidth,h=c.clientHeight;
+ c.width=w*2;c.height=h*2;
+ const g=c.getContext('2d');g.scale(2,2);
+ for(let j=0;j<23;j++){
+  g.beginPath();g.strokeStyle='rgba(76,218,193,'+(.08+j*.008)+')';
+  for(let i=0;i<=92;i++){
+   const x=w*i/92,y=h*(.49+.18*Math.sin(i*.115+j*.062)+.085*Math.sin(i*.19-j*.06)+(j-11)*.017);
+   g.lineTo(x,y);
+   if((i*13+j*7)%53===0){g.fillStyle='#74edd5';g.fillRect(x-1,y-1,2.5,2.5)}
+  }g.stroke();
+ }
+}
+$('search').oninput=archive;
+$('lang').onclick=()=>{en=!en;localStorage.setItem('lang',en?'en':'zh');render()};
+$('download').onclick=()=>{const {fields,points,...meta}=run;save(JSON.stringify({...meta,samples:rows(run)}),run.id+'.json','application/json')};
+window.addEventListener('resize',mesh);
+render();mesh();
