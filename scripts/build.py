@@ -2,18 +2,33 @@
 import sys,json,re,pathlib
 labels={'long24h':'v0.2.9','phase2':'Phase 2','phase25':'Phase 2.5','step1':'Phase 3 · IPv6','phase4':'Phase 4','phase1':'Phase 1','p41':'Phase 4.1','p42':'Phase 4.2','p42b':'Phase 4.2b','p43':'Phase 4.3','p5':'Phase 5','p5b':'Phase 5b','p5c':'Phase 5c','p5d':'Phase 5d','latest':'6f7c0cd','window':'Window','math':'Math'}
 commits={'phase2':'78309ad','step1':'dfa6745','phase4':'2c69130','p41':'ff64fe2','p42':'e5774a1','p42b':'5af6fa3','p43':'c00cfff','p5c':'0d55629','p5d':'1acd379','latest':'6f7c0cd'}
+labels.update(phase6='Phase 6.0', phase6detail='Phase 6 Detail', phase61='Phase 6.1', phase62='Phase 6.2')
+commits.update(phase6='e57edb3',phase6detail='0835ea9',phase61='7baf567',phase62='755de67')
 runs=[]
+archive=pathlib.Path('public/data/runs.js')
+if '--merge' in sys.argv:
+    sys.argv.remove('--merge')
+    runs=json.loads(archive.read_text().strip().removeprefix('const RUNS=').removesuffix(';'))
+    assert len(sys.argv)>1
 for path in sys.argv[1:]:
  for line in open(path):
     d=json.loads(line)
     name=d['file'].removesuffix('.json').removesuffix('_summary')
     key=re.sub('^(bench_rm[0-9]+_|dhtrawl-)','',name)
     tag=re.split('[-_]',key)[0]
+    if 'phase_tag' in d:
+        tag=d['phase_tag']
+        name=tag+'-'+d['run']
+        key=name
+        if not d['file'].startswith(('phase6-detail-' if tag=='phase6detail' else tag+'-') +
+                ('8e86460' if tag=='phase62' else commits[tag])+'-'):
+            raise ValueError("Register the commit before publishing this series")
     label=labels[tag]
     trial=re.search(r'_(8b|16b)_',key)
     if trial: label+=' · '+trial[1]
     trial=re.search(r'(_r|120-)([12])$',key)
     if trial: label+=' · R'+trial[2]
+    if 'phase_tag' in d and d['run'].startswith('120-r'): label+=' · R'+d['run'][-1]
     if tag=='window': label+=' · '+key.split('-')[1]
     if tag in ('long24h','phase2','phase25','step1'): d.pop('modified_utc',None)
     # Compact Phase 4 series lacks run totals. Source: dhtrawl-core e0ed94a docs/benchmark.md
@@ -29,6 +44,11 @@ for path in sys.argv[1:]:
     assert abs(d['unique_torrents_per_sec']*d.get('actual_duration_secs',d['duration_secs'])-d['unique_torrents'])<100
     fields=sorted(set().union(*rows))
     d.update(id=name,label=label,commit=commits.get(tag),fields=fields,points=[[r.get(k) for k in fields] for r in rows])
+    if 'phase_tag' in d:
+        previous=next((a for a in runs if a['id']==name),None)
+        if previous and previous['file']!=d['file']:
+            raise ValueError('Cannot overwrite a different run')
+        runs=[a for a in runs if a['id']!=name]
     runs.append(d)
 assert len({r['id'] for r in runs})==len(runs)>0
 runs.sort(key=lambda d:(-d['duration_secs'],-d['unique_torrents_per_sec']))

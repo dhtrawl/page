@@ -1,5 +1,5 @@
 """Read-only export of numerical crawl diagnostics. Run on archive host with Python 3."""
-import glob, json, os, datetime, sys
+import glob, json, os, datetime, sys, re
 
 def numeric(data):
     return {k:v for k,v in data.items() if type(v) in (float,int,bool)}
@@ -18,7 +18,36 @@ def export(path):
     r.update(file=os.path.basename(path),version=d.get('version'),modified_utc=datetime.datetime.fromtimestamp(os.stat(path).st_mtime,datetime.timezone.utc).isoformat(timespec='seconds'))
     for k in ['crawl_stats','udp_server_stats','responder_stats','ktable_diag_end']:
         r[k]=numeric(d.get(k) or {})
-    if path.endswith('_summary.json'):
+    if path.endswith('.summary.json'):
+        if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
+            return
+        folder = os.path.basename(os.path.dirname(path))
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        if not match:
+            raise ValueError('Unrecognized trial folder')
+        tag = match[1].replace('-','')
+        run = os.path.basename(path).removesuffix('.summary.json')
+        if not re.fullmatch(r'[0-9]+h?(?:-r[12])?',run):
+            raise ValueError('Unrecognized run')
+        r['file'] = folder + '_' + run + '.summary.json'
+        r['phase_tag'] = tag
+        r['run'] = run
+        strata = d['crawl_stats'].get('recovery_trial_strata')
+        if strata is not None:
+            r['strata'] = []
+            for a in strata:
+                if a['source'] not in ('ignored_sample','values','announce'):
+                    raise ValueError('Unknown source')
+                r['strata'].append(dict(source=a['source'],from_hour=int(a['from_hour']),
+                    control=numeric(a['control']),treatment=numeric(a['treatment'])))
+        r['samples'] = []
+        with open(path.removesuffix('.summary.json')+'.jsonl') as f:
+            for w in map(json.loads,f):
+                if w['record_type'] in ('window','final'):
+                    r['samples'].append({**sample(w),**numeric(w),**numeric(w['crawl_stats'])})
+        if w['record_type']!='final' or w['unique_torrents']!=r['unique_torrents']:
+            raise ValueError('Missing or inconsistent final window')
+    elif path.endswith('_summary.json'):
         with open(path.replace('_summary.json','.jsonl')) as f:
             r['samples']=[sample(w) for w in map(json.loads,f) if 'interval_torrents_per_sec' in w]
     else:
@@ -26,7 +55,7 @@ def export(path):
     print(json.dumps(r,separators=(',',':'),allow_nan=False),flush=True)
 
 if __name__=='__main__':
-    for pat in sys.argv[1:] or ['/var/tmp/bench_*_summary.json','/tmp/dhtrawl-*.json','/tmp/phase1-*.json','/tmp/phase4-4h-compact.json']:
+    for pat in sys.argv[1:] or ['/var/tmp/phase6*/*.summary.json','/var/tmp/bench_*_summary.json','/tmp/dhtrawl-*.json','/tmp/phase1-*.json','/tmp/phase4-4h-compact.json']:
         for p in sorted(glob.glob(pat)):
             if os.stat(p).st_size:
                 export(p)

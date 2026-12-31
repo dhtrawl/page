@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
-const periods={120:'120 s',1800:'30 min',14400:'4 h',86400:'24 h'};
+const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
 const rate=r=>r.unique_torrents_per_sec;
+const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
 const pct=(x,y)=>x==null||!y?'—':fmt(100*x/y,2)+'%';
 const diff=(x,y)=>x==null||y==null?null:x-y;
-let en=localStorage.getItem('lang')==='en', run=RUNS.find(r=>r.id===location.hash.slice(1))||RUNS[0];
+let en=localStorage.getItem('lang')==='en', run=RUNS.find(r=>r.id===location.hash.slice(1))||RUNS.filter(r=>r.duration_secs===86400&&r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0]||RUNS[0];
 const t=(zh,eng)=>en?eng:zh, group=()=>RUNS.filter(r=>r.duration_secs===run.duration_secs);
 let ref=group().find(r=>r!==run),metric='interval_torrents_per_sec',tab=0,chart;
 const rows=r=>r.points.map(p=>Object.fromEntries(r.fields.map((k,i)=>[k,p[i]])));
@@ -33,9 +34,14 @@ function cards(id,list){
 function render(){
  document.documentElement.lang=en?'en':'zh-CN';txt('lang',en?'中文':'EN');
  $('nav').innerHTML=['top','detail','archive'].map((k,i)=>'<a href="#'+k+'">'+[t('总览','Overview'),t('运行详情','Diagnostics'),t('历史数据','Archive')][i]+'</a>').join('');
+ $('latest').hidden=!latest;
+ if(latest){
+  txt('latest',t('最新完成','Latest completed')+' · '+latest.label+' / '+periods[latest.duration_secs]+'  ↗');
+  $('latest').onclick=()=>select(latest);
+ }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
- txt('sub','1 vCPU   /   512 MiB   /   Debian 12   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- buttons('periods',Object.entries(periods),String(run.duration_secs),k=>select(RUNS.find(r=>r.duration_secs===+k)));
+ txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
+ buttons('periods',Object.entries(periods).filter(([k])=>RUNS.some(r=>r.duration_secs===+k)),String(run.duration_secs),k=>select(RUNS.find(r=>r.duration_secs===+k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
  const s=run.crawl_stats,p=peak(run),u=run.unique_torrents;
@@ -49,6 +55,7 @@ function render(){
  [...$('ranks').children].forEach((el,i)=>el.onclick=()=>select(group()[i]));
  txt('chartTitle',t('运行曲线','Run profile'));
  const metrics=[['interval_torrents_per_sec',t('吞吐量','Throughput')+' /s'],['total_torrents',t('累计产出','Cumulative')],['rss_mib','RSS · MiB'],['cpu_percent_approx','CPU · %'],['ktable_nodes','KTable · Nodes'],['ktable_hashes','KTable · Hashes'],['metadata_processed',t('累计处理','Metadata processed')],['metadata_retry_success',t('累计重试成功','Retry successes')]];
+ metrics.push(['recovery_blocked',t('失败后被拦截','Blocked after failure')],['recovery_trial_lookups',t('额外查询','Trial lookups')],['recovery_trial_verified',t('额外恢复成功','Verified recoveries')],['recovery_trial_treatment_followed',t('实验组完成随访','Treatment followed')]);
  const available=metrics.filter(([k])=>run.fields.includes(k)||(k==='cpu_percent_approx'&&run.fields.includes('cpu')));
  if(!available.some(([k])=>k===metric))metric=available[0][0];
  choices('metric',available,metric,k=>{metric=k;plot()});
@@ -61,12 +68,55 @@ function render(){
  [t('新 Hash 占比','New hash share'),pct(s.sample_hashes_new,s.sample_hashes_new+s.sample_hashes_ignored),fmt(s.sample_hashes_new)+t(' 个新 Hash',' new hashes'),'HASH'],
  [t('查询成功率','Query success'),pct(s.get_peers_ok,s.get_peers_ok+s.get_peers_fail),fmt(s.get_peers_ok)+t(' 次成功',' succeeded'),'PEERS'],
  [t('元数据转化率','Metadata yield'),pct(s.metadata_success,s.metadata_processed),fmt(s.metadata_success)+' / '+fmt(s.metadata_processed),'META']]);
- details();txt('history',t('历史数据','Run archive'));txt('csv',t('↓ 导出筛选结果','↓ Export results')+' CSV');
+ recovery();details();txt('history',t('历史数据','Run archive'));txt('csv',t('↓ 导出筛选结果','↓ Export results')+' CSV');
  $('search').placeholder=t('搜索阶段、提交或文件名','Phase, commit or filename');
- choices('filter',[['',t('全部时长','All durations')],...Object.entries(periods)],$('filter').value,archive);
+ choices('filter',[['',t('全部时长','All durations')],...Object.entries(periods).filter(([k])=>RUNS.some(r=>r.duration_secs===+k))],$('filter').value,archive);
  archive();
  txt('foot',t('数据来自公网 DHT 的独立爬虫测试，未计入模拟实验。各轮网络条件不同，同档按全程去重均速排序。曲线使用各窗口原始产出，窗口峰值取自已保存的 CPU 样本。缺失值用 — 表示。下载文件仅含汇总与数值时序。','Public DHT crawl runs only. Simulations excluded. Network conditions vary. Rankings use unique throughput over the full run. Curves show reported intervals. CPU peaks use saved windows. A dash indicates missing data. Downloads contain aggregate diagnostics and numeric samples.'));
 }
+function recovery(){
+ const s=run.crawl_stats, el=$('recovery');
+ el.hidden=s.recovery_first_failed==null;
+ if(el.hidden)return;
+ const early=run.early_recovery_trial, trial=run.recovery_trial;
+ const title=early?t('采样去重后提前查询','Early lookup at sample deduplication'):
+   trial?t('未尝试 Peer 的单次恢复','One attempt on an untried peer'):t('失败后重新出现','Reappearance after failure');
+ const count=k=>s['recovery_trial_'+k];
+ const arm=(id,name)=>{
+  const y=count(id+'_success'), n=count(id+'_followed');
+  return '<div><span>'+name+'</span><strong>'+pct(y,n)+'</strong><small>'+fmt(y)+' / '+fmt(n)+t(' 完成随访',' followed')+'</small></div>';
+ };
+ const items=early?[
+  [t('额外查询','Extra lookups'),count('lookups')],[t('有效回复','Replies'),count('lookup_ok')],
+  [t('含可用 Peer','With peers'),count('lookup_values')],[t('含未试 Peer','Untried peers'),count('lookup_untried')]
+ ]:[
+  [t('首次获取失败','First failures'),s.recovery_first_failed],
+  [t('再次出现被拦截','Blocked again'),s.recovery_blocked],
+  [t('未试 Peer · 查询','Untried · query'),s.recovery_untried_values],
+  [t('未试 Peer · 宣告','Untried · announce'),s.recovery_untried_announce]];
+ if(trial)items.push([t('额外 TCP','Extra TCP'),count('tcp_starts')],[t('校验成功','Verified'),count('verified')]);
+ let html='<div class="row"><h2>'+title+'</h2><small>'+t('抽样','SAMPLE')+' · 1/1024</small></div>';
+ if(trial){
+  const n=count('treatment_followed'),m=count('control_followed');
+  const delta=n&&m?100*(count('treatment_success')/n-count('control_success')/m):null;
+  html+='<div class="arms">'+arm('treatment',t('实验组 · 30 分钟','Treatment · 30 min'))+arm('control',t('对照组 · 30 分钟','Control · 30 min'))+
+   '<div><span>'+t('恢复率差 · 百分点','Difference · pp')+'</span><strong>'+(delta>0?'+':'')+fmt(delta,2)+'</strong><small>'+fmt(count('treatment')+count('control')-n-m)+t(' 个随访不足',' incomplete')+'</small></div></div>';
+ }
+ html+='<div class="signals">'+items.map(([k,v])=>'<div><span>'+k+'</span><b>'+fmt(v)+'</b></div>').join('')+'</div>';
+ if(trial){
+  html+='<p>'+t('实验组 / 对照组已分配 ','Assigned to treatment / control ')+fmt(count('treatment'))+' / '+fmt(count('control'))+
+   t('，预算拒绝 ',' · Budget denials ')+fmt(count('budget_denied'))+t('。组间差值按完整随访样本计算，保留预算拒绝。校验成功数包含随访不足的尝试。',' · The unadjusted difference includes budget denials with complete follow-up. Verified attempts include incomplete follow-up.')+'</p>';
+  if(run.strata.length){
+   const label={values:'get_peers',announce:'announce_peer',ignored_sample:t('采样去重','Sample dedup')};
+   html+='<details><summary>'+t('按入组时间与来源查看','By enrollment time and source')+'</summary><div class="scroll">'+table(
+    t(['时段','来源','实验组成功 / 随访','实验组','对照组成功 / 随访','对照组'],['Hour','Source','Treatment successes / followed','Treatment','Control successes / followed','Control']),
+    run.strata.filter(a=>a.control.assigned+a.treatment.assigned).map(a=>[a.from_hour+'–'+(a.from_hour+4)+'h',label[a.source],
+     ...[a.treatment,a.control].flatMap(b=>[fmt(b.successful)+' / '+fmt(b.followed),pct(b.successful,b.followed)])]))+'</div></details>';
+  }
+ } else html+='<p>'+t('仅被动观测。再次出现不保证能取回元数据。','Passive observation only. A new signal does not guarantee recovery.')+'</p>';
+ el.innerHTML=html;
+}
+
 function plot(){
  chart?.destroy();
  const delta=ref?100*(rate(run)/rate(ref)-1):0;
@@ -95,6 +145,7 @@ function details(){
  let note='',html='';
  if(tab===0){
   note=t('这里统计的是处理事件。同一个 Hash 可以多次失败，重试派发后也可能没有获得 Peer。现有日志无法计算失败后重新活跃的独立资源数。','Events can repeat for one hash. Dispatched retries may return no peers. These counters cannot identify how many distinct failed resources later became active.');
+  if(run.phase_tag)note=t('这里按事件统计，同一资源可以重复计数。按 Hash 抽样的统计见上方恢复面板。','Events can repeat for one resource. The recovery panel tracks sampled hashes.');
   const keys=['metadata_failed','metadata_all_peers_failed','metadata_no_peers','metadata_retries_sent','metadata_retry_success','metadata_duplicate_skipped','peer_timeout','inbound_get_peers_enqueued','inbound_direct_peer_success','ignore_hashes_rotations','metadata_seen_rotations'];
   const names=t(['元数据获取失败','所有 Peer 失败','无 Peer','重试派发','重试成功','元数据去重跳过','Peer 超时','被动查询入队','入站直连成功','Hash 过滤器轮换','元数据过滤器轮换'],['Metadata failures','All peers failed','No peers','Retries sent','Retry successes','Duplicates skipped','Peer timeouts','Inbound queries queued','Direct successes','Hash rotations','Metadata rotations']);
   html=table([t('事件','Event'),run.label,...(ref?[ref.label]:[]),t('计数器','Counter')],keys.map((k,i)=>[names[i],fmt(s[k]),...(ref?[fmt(ref.crawl_stats[k])]:[]),'<code>'+k+'</code>']));
