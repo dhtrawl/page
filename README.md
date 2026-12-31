@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 48 次公网 DHT 实测和 12,166 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 50 次公网 DHT 实测和 12,174 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 48 real DHT runs and 12,166 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 50 real DHT runs and 12,174 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -24,10 +24,6 @@ Run the read-only extractor against the archives, saving output locally. Only pu
 ssh "$ARCHIVE_HOST" 'nice -n 19 python3 -' < scripts/extract.py > /tmp/host.jsonl
 python3 scripts/extract.py "$CORE"/docs/data/{long24h,phase2-24h,phase2-4h,phase25-4h,step1-v6-4h}.json > /tmp/early.jsonl
 python3 scripts/build.py /tmp/host.jsonl /tmp/early.jsonl
-# Append only completed runs to an existing archive
-# python3 scripts/build.py --merge /tmp/phase6-completed.jsonl
-# Append only completed runs to an existing archive
-# python3 scripts/build.py --merge /tmp/phase6-completed.jsonl
 python3 scripts/bundle.py
 node scripts/check.js
 ```
@@ -43,8 +39,6 @@ After a stage finishes, extract its completed summary and matching windows. Regi
 ```sh
 ssh "$ARCHIVE_HOST" "nice -n 19 python3 - '$COMPLETED_SUMMARY'" < scripts/extract.py > /tmp/completed.jsonl
 python3 scripts/build.py --merge /tmp/completed.jsonl
-# Append only completed runs to an existing archive
-# python3 scripts/build.py --merge /tmp/phase6-completed.jsonl
 python3 scripts/bundle.py
 node scripts/check.js
 ```

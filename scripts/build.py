@@ -54,3 +54,13 @@ assert len({r['id'] for r in runs})==len(runs)>0
 runs.sort(key=lambda d:(-d['duration_secs'],-d['unique_torrents_per_sec']))
 pathlib.Path('public/data/runs.js').write_text('const RUNS='+json.dumps(runs,ensure_ascii=False,separators=(',',':'),allow_nan=False)+';\n')
 print(len(runs),sum(len(r['points']) for r in runs))
+
+# Keep the offline README in step with the published numeric dataset.
+readme=pathlib.Path('README.md')
+windows=sum(len(r['points']) for r in runs)
+text=readme.read_text()
+text=re.sub(r'归档收录 [0-9,]+ 次公网 DHT 实测和 [0-9,]+ 个窗口',
+            f'归档收录 {len(runs):,} 次公网 DHT 实测和 {windows:,} 个窗口',text)
+text=re.sub(r'The archive holds [0-9,]+ real DHT runs and [0-9,]+ windows',
+            f'The archive holds {len(runs):,} real DHT runs and {windows:,} windows',text)
+readme.write_text(text)

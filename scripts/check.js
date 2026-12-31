@@ -34,3 +34,14 @@ const day=runs.find(r=>r.id==='bench_rm9_p43_24h');
 assert.equal(day.unique_torrents,2692946);
 assert.equal(day.points.length,1427);
 console.log(runs.length,'runs,',runs.reduce((n,r)=>n+r.points.length,0),'windows');
+const trial=runs.find(r=>r.id==='phase61-24h');
+if(trial){
+ assert.equal(trial.unique_torrents,2693832);
+ assert.equal(trial.crawl_stats.recovery_trial_control_success,0);
+ assert.equal(trial.crawl_stats.recovery_trial_control_followed,963);
+ assert.equal(trial.crawl_stats.recovery_trial_treatment_success,61);
+ assert.equal(trial.crawl_stats.recovery_trial_treatment_followed,957);
+ assert.equal(trial.crawl_stats.recovery_trial_verified,63);
+}
+const css=fs.readFileSync('public/style.css','utf8');
+assert.ok(css.includes(':root{')&&css.includes('#recovery{')&&!css.includes('function render()'));
