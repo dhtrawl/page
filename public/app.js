@@ -106,6 +106,7 @@ function recovery(){
  if(trial){
   html+='<p>'+t('实验组 / 对照组已分配 ','Assigned to treatment / control ')+fmt(count('treatment'))+' / '+fmt(count('control'))+
    t('，预算拒绝 ',' · Budget denials ')+fmt(count('budget_denied'))+t('。组间差值按完整随访样本计算，保留预算拒绝。校验成功数包含随访不足的尝试。',' · The unadjusted difference includes budget denials with complete follow-up. Verified attempts include incomplete follow-up.')+'</p>';
+  if(early && !count('treatment_followed') && !count('control_followed'))html+='<p>'+t('本次运行没有完成 30 分钟随访的样本，恢复率暂不可计算。','No assignment completed 30 minutes of follow-up. Recovery rates are unavailable.')+'</p>';
   if(run.strata.length){
    const label={values:'get_peers',announce:'announce_peer',ignored_sample:t('采样去重','Sample dedup')};
    html+='<details><summary>'+t('按入组时间与来源查看','By enrollment time and source')+'</summary><div class="scroll">'+table(
