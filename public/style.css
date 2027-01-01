@@ -98,3 +98,5 @@ code{color:#bed5df}
 .switch-delta .positive{left:50%;background:var(--mint)}
 .switch-delta .negative{right:50%;background:var(--blue)}
 #settling button{white-space:nowrap}
+.switch-pairs{max-height:520px;overflow:auto}
+.switch-pairs th{position:sticky;top:0;background:var(--card);z-index:1}

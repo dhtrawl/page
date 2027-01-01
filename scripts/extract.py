@@ -45,7 +45,7 @@ def export(path):
         r['phase_tag'] = tag
         r['run'] = run
         if tag=='phase66hk':
-            if (run not in ('120-r1','120-r2','660') or int(run.split('-')[0])!=d['duration_secs']
+            if (run not in ('120-r1','120-r2','660','1800') or int(run.split('-')[0])!=d['duration_secs']
                     or d['scaling_factor'] != 10 or d['duplicate_torrents'] or d['recovery_trial']
                     or d['adaptive_peer_trial'] or d['peer_merge_trial']):
                 raise ValueError('Invalid switchback run')

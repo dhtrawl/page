@@ -42,7 +42,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -81,7 +81,7 @@ function render(){
  txt('foot',t('数据来自公网 DHT 的独立爬虫测试，未计入模拟实验。各轮网络条件不同，同档按全程去重均速排序。曲线使用各窗口原始产出，窗口峰值取自已保存的 CPU 样本。缺失值用 — 表示。下载文件仅含汇总与数值时序。','Public DHT crawl runs only. Simulations excluded. Network conditions vary. Rankings use unique throughput over the full run. Curves show reported intervals. CPU peaks use saved windows. A dash indicates missing data. Downloads contain aggregate diagnostics and numeric samples.'));
 }
 function switchbackPanel(el,skip=15){
- const a=run.switchback_analysis,blocks=run.family_switchback, main=run.duration_secs===660;
+ const a=run.switchback_analysis,blocks=run.family_switchback, main=run.duration_secs>=660, confirm=run.duration_secs===1800;
  const mark=x=>(x>0?'+':'')+fmt(x,2), seconds=30-skip;
  const count=b=>b.bins.slice(skip/5).reduce((x,y)=>x+y,0);
  const pairs=[];
@@ -97,20 +97,29 @@ function switchbackPanel(el,skip=15){
  const box=(title,value,note)=>'<div><span>'+title+'</span><strong>'+value+'</strong><small>'+note+'</small></div>';
  el.hidden=false;
  let html='<div class="row"><h2>'+t('双栈调度能提高整机产出吗？','Does dual-stack scheduling increase output?')+'</h2><small>'+
-   (main?t('主分析 · 10 对','Primary run · 10 pairs'):t('流程检查 · 单对','Preflight · one pair'))+'</small></div>';
+   (confirm?t('独立复验 · 29 对','Replication · 29 pairs'):main?t('主分析 · 10 对','Primary run · 10 pairs'):t('流程检查 · 单对','Preflight · one pair'))+'</small></div>';
  html+='<p>'+t('预热 60 秒后，每分钟随机选 AB 或 BA 顺序。A 用原权重，B 按来源产出调权。两组保持原 Peer 顺序。切换下方选项可查看忽略每段开头若干秒后，结论如何变化。','After a 60 s warm-up, each minute randomly uses AB or BA. A keeps original weights. B adapts to source yield. Both use original peer order. Change the settling time to compare different parts of each block.')+'</p>';
  html+='<div class="row"><span>'+t('每段开头忽略','Skip per block')+'</span><div class="seg" id="settling"></div></div>';
- const note=!main?t('不参与主检验','Excluded from primary test'):skip===15?t('双侧精确 p ','Exact two-sided p ')+fmt(a.exact_p,4):t('敏感性分析','Sensitivity check');
+ const note=!main?t('不参与主检验','Excluded from primary test'):skip===15?t('双侧精确 p ','Exact two-sided p ')+(a.exact_p<.0001?'&lt;0.0001':fmt(a.exact_p,4)):t('敏感性分析','Sensitivity check');
  html+='<div class="arms">'+box(t('B 相对 A','B versus A'),change,note)+box(t('A · 原调度','A · Original'),rateOf(control),fmt(control)+t(' 条去重',' unique'))+
    box(t('B · 自适应','B · Adaptive'),rateOf(weighted),fmt(weighted)+t(' 条去重',' unique'))+'</div>';
+ if(confirm&&skip===15)html+='<p>'+t('复验未达到预设门槛。提升超过 5%，但双侧 p 值高于 0.05。保留原调度作为默认策略。','The replication missed the predefined gate. Lift exceeded 5%, but the two-sided p-value exceeded 0.05. The original scheduler remains the default.')+'</p>';
  const width=Math.max(1,...pairs.map(p=>Math.abs(p.weighted-p.control)));
  const rows=pairs.map((p,i)=>{
   const d=p.weighted-p.control;
   const bar='<div class="switch-delta"><i class="'+(d<0?'negative':'positive')+'" style="width:'+49*Math.abs(d)/width+'%"></i></div>';
   return ['#'+(i+1)+' · '+p.order,fmt(p.control/seconds,2),fmt(p.weighted/seconds,2),bar,mark(d/seconds),pct(p.x.ipv6,p.x.samples),pct(p.y.ipv6,p.y.samples)];
  });
- html+='<div class="scroll">'+table(t(['分钟对','A /s','B /s','← A 优 · B 优 →','B − A /s','A IPv6','B IPv6'],['Pair','A /s','B /s','← A wins · B wins →','B − A /s','A IPv6','B IPv6']),rows)+'</div>';
- html+='<p>'+t('IPv6 占比按整段采样发起数计算。主检验只使用 660 秒运行中每段的后 15 秒，队列积压或延迟回报可能跨段。','IPv6 shares cover all sample starts in each block. The primary test uses the final 15 s of each block in the 660 s run. Queues and delayed rewards can span blocks.')+'</p>';
+ if(main){
+  const splits=['AB','BA'].map(order=>{
+   const part=pairs.filter(q=>q.order===order);
+   const x=part.reduce((n,q)=>n+q.control,0), y=part.reduce((n,q)=>n+q.weighted,0);
+   return order+' ('+part.length+') '+(x?mark(100*(y/x-1))+'%':'—');
+  });
+  html+='<p>'+t('B 领先的分钟对','Pairs favoring B')+' · '+pairs.filter(q=>q.weighted>q.control).length+' / '+pairs.length+' · '+splits.join(' · ')+'</p>';
+ }
+ html+='<div class="scroll switch-pairs">'+table(t(['分钟对','A /s','B /s','← A 优 · B 优 →','B − A /s','A IPv6','B IPv6'],['Pair','A /s','B /s','← A wins · B wins →','B − A /s','A IPv6','B IPv6']),rows)+'</div>';
+ html+='<p>'+t('IPv6 占比按整段采样发起数计算。筛选和复验分开检验，每段只取后 15 秒，队列积压或延迟回报可能跨段。','IPv6 shares cover all sample starts in each block. Screen and replication are tested separately, using the final 15 s per block. Queues and delayed rewards can span blocks.')+'</p>';
  if(main){
   const full=flag=>blocks.filter(b=>b.weighted===flag).reduce((n,b)=>n+b.bins.reduce((i,j)=>i+j,0),0);
   const totalA=full(false),totalB=full(true);

@@ -42,7 +42,7 @@ def plan(sd, baseline):
 
 def analyze(r):
     blocks = r['family_switchback']
-    if (r['run'] not in ('120-r1', '120-r2', '660')
+    if (r['run'] not in ('120-r1', '120-r2', '660', '1800')
             or r['duration_secs'] != int(r['run'].split('-')[0])
             or r['actual_duration_secs'] < r['duration_secs']
             or r['frontier_queue_cap'] != 4096 or r['scaling_factor'] != 10

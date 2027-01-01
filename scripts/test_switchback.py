@@ -29,7 +29,7 @@ class Switchback(unittest.TestCase):
         p=Path(__file__).resolve().parents[1]/'public/data/runs.js'
         runs=json.loads(p.read_text().strip().removeprefix('const RUNS=').removesuffix(';'))
         selected=[r for r in runs if r.get('phase_tag')=='phase66hk']
-        self.assertEqual(sorted(r['run'] for r in selected),['120-r1','120-r2','660'])
+        self.assertEqual(sorted(r['run'] for r in selected),['120-r1','120-r2','1800','660'])
         for r in selected:
             self.assertEqual(analyze(r),r['switchback_analysis'])
             a,b=r['family_switchback'][:2]

@@ -90,7 +90,7 @@ if(adaptive.length){
 
 const switchbacks = runs.filter(r=>r.phase_tag==='phase66hk');
 if(switchbacks.length){
- assert.equal(switchbacks.length,3);
+ assert.equal(switchbacks.length,4);
  for(const r of switchbacks){
   const a=r.switchback_analysis, b=r.family_switchback;
   assert.equal(b.length*30+60,r.duration_secs);
