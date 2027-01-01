@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
-const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
-const category=r=>r.phase_tag==='phase67'?'yield'+r.duration_secs:r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',21600:'6 h',86400:'24 h'};
+const category=r=>r.phase_tag==='phase68'?'novelty'+r.duration_secs:r.phase_tag==='phase67'?'yield'+r.duration_secs:r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -89,7 +89,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%',yield120:'Bench 6.7 · 120s',yield660:'Bench 6.7 · 660s',yield1800:'Bench 6.7 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%',novelty120:'Bench 6.8 · 120s',novelty660:'Bench 6.8 · 660s',novelty1800:'Bench 6.8 · 30min',novelty21600:'Bench 6.8 · 6h',yield120:'Bench 6.7 · 120s',yield660:'Bench 6.7 · 660s',yield1800:'Bench 6.7 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -366,6 +366,16 @@ function yieldPanel(el){
 
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(run.novelty_blocks){
+  el.hidden=false;
+  const headings=t(['秒','策略','首次调度新哈希 / RPC秒','重访新哈希 / RPC秒','交付去重数'],['Seconds','Policy','Fresh new / RPC s','Revisit new / RPC s','Unique delivered']);
+  const yieldOf=s=>s.rpc_micros?fmt(s.new_hashes*1e6/s.rpc_micros,2):'—';
+  const body=run.novelty_blocks.map((b,i)=>[String(i*30)+'–'+fmt(Math.min((i+1)*30,run.actual_duration_secs),1),
+   b.candidate?t('实验','Candidate'):t('主线','Control'),yieldOf(b.fresh),yieldOf(b.revisit),fmt(b.unique_at_delivery)]);
+  el.innerHTML='<h2>'+t('首次调度节点的采样收益','Sampling yield of fresh nodes')+'</h2><div class="scroll">'+table(headings,body)+'</div><p>'+
+   t('采样按发起窗口归组，元数据按交付窗口计数，可能含前一窗口发起的工作。','Samples follow their dispatch block. Deliveries may come from work started in an earlier block.')+'</p>';
+  return;
+ }
  if(run.phase_tag==='phase67')return yieldPanel(el);
  if(['pr2hk','pr2main','pr2diag'].includes(run.phase_tag))return pausePanel(el);
  if(run.switchback_analysis)return switchbackPanel(el);

@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const runs=require('node:vm').runInNewContext(fs.readFileSync('public/data/runs.js','utf8')+'RUNS');
 assert.equal(new Set(runs.map(r=>r.id)).size,runs.length);
 for(const r of runs){
- assert.ok([120,660,1800,14400,18000,86400].includes(r.duration_secs));
+ assert.ok([120,660,1800,14400,18000,21600,86400].includes(r.duration_secs));
  assert.match(r.file,/^[a-zA-Z0-9_.-]+$/);
  const idx=k=>r.fields.indexOf(k);
  let previous=0;
