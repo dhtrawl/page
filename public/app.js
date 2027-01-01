@@ -1,13 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
+const category=r=>r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
 const pct=(x,y)=>x==null||!y?'—':fmt(100*x/y,2)+'%';
 const diff=(x,y)=>x==null||y==null?null:x-y;
 let en=localStorage.getItem('lang')==='en', run=RUNS.find(r=>r.id===location.hash.slice(1))||RUNS.filter(r=>r.duration_secs===86400&&r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0]||RUNS[0];
-const t=(zh,eng)=>en?eng:zh, group=()=>RUNS.filter(r=>r.duration_secs===run.duration_secs);
+const t=(zh,eng)=>en?eng:zh, group=()=>RUNS.filter(r=>category(r)===category(run));
 let ref=group().find(r=>r!==run),metric='interval_torrents_per_sec',tab=0,chart;
 const rows=r=>r.points.map(p=>Object.fromEntries(r.fields.map((k,i)=>[k,p[i]])));
 const peak=r=>Math.max(...r.points.map(p=>p[r.fields.indexOf('cpu_percent_approx')]??p[r.fields.indexOf('cpu')]??-1));
@@ -24,7 +25,7 @@ function buttons(id,items,active,change){
 }
 function select(r,scroll=false){
  const old=run;run=r;
- if(old!==r)ref=old.duration_secs===r.duration_secs?old:group().find(a=>a!==r);
+ if(old!==r)ref=category(old)===category(r)?old:group().find(a=>a!==r);
  history.replaceState(null,'','#'+run.id);render();
  if(scroll)window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -41,7 +42,8 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- buttons('periods',Object.entries(periods).filter(([k])=>RUNS.some(r=>r.duration_secs===+k)),String(run.duration_secs),k=>select(RUNS.find(r=>r.duration_secs===+k)));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load')}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
  const s=run.crawl_stats,p=peak(run),u=run.unique_torrents;
@@ -79,14 +81,15 @@ function recovery(){
  el.hidden=s.recovery_first_failed==null;
  if(el.hidden)return;
  const early=run.early_recovery_trial, trial=run.recovery_trial;
- const title=early?t('采样去重后提前查询','Early lookup at sample deduplication'):
+ const smoke=!!run.smoke_timing_secs, scheduled=run.scheduled_recovery_trial;
+ const title=scheduled?t('首次失败后主动复查','Proactive checks after a first failure'):early?t('采样去重后提前查询','Early lookup at sample deduplication'):
    trial?t('未尝试 Peer 的单次恢复','One attempt on an untried peer'):t('失败后重新出现','Reappearance after failure');
  const count=k=>s['recovery_trial_'+k];
  const arm=(id,name)=>{
   const y=count(id+'_success'), n=count(id+'_followed');
   return '<div><span>'+name+'</span><strong>'+pct(y,n)+'</strong><small>'+fmt(y)+' / '+fmt(n)+t(' 完成随访',' followed')+'</small></div>';
  };
- const items=early?[
+ const items=(early||scheduled)?[
   [t('额外查询','Extra lookups'),count('lookups')],[t('有效回复','Replies'),count('lookup_ok')],
   [t('含可用 Peer','With peers'),count('lookup_values')],[t('含未试 Peer','Untried peers'),count('lookup_untried')]
  ]:[
@@ -99,7 +102,7 @@ function recovery(){
  if(trial){
   const n=count('treatment_followed'),m=count('control_followed');
   const delta=n&&m?100*(count('treatment_success')/n-count('control_success')/m):null;
-  html+='<div class="arms">'+arm('treatment',t('实验组 · 30 分钟','Treatment · 30 min'))+arm('control',t('对照组 · 30 分钟','Control · 30 min'))+
+  html+='<div class="arms">'+arm('treatment',smoke?t('实验组 · 60 秒','Treatment · 60 s'):t('实验组 · 30 分钟','Treatment · 30 min'))+arm('control',smoke?t('对照组 · 60 秒','Control · 60 s'):t('对照组 · 30 分钟','Control · 30 min'))+
    '<div><span>'+t('恢复率差 · 百分点','Difference · pp')+'</span><strong>'+(delta>0?'+':'')+fmt(delta,2)+'</strong><small>'+fmt(count('treatment')+count('control')-n-m)+t(' 个随访不足',' incomplete')+'</small></div></div>';
  }
  html+='<div class="signals">'+items.map(([k,v])=>'<div><span>'+k+'</span><b>'+fmt(v)+'</b></div>').join('')+'</div>';
@@ -107,8 +110,16 @@ function recovery(){
   html+='<p>'+t('实验组 / 对照组已分配 ','Assigned to treatment / control ')+fmt(count('treatment'))+' / '+fmt(count('control'))+
    t('，预算拒绝 ',' · Budget denials ')+fmt(count('budget_denied'))+t('。组间差值按完整随访样本计算，保留预算拒绝。校验成功数包含随访不足的尝试。',' · The unadjusted difference includes budget denials with complete follow-up. Verified attempts include incomplete follow-up.')+'</p>';
   if(early && !count('treatment_followed') && !count('control_followed'))html+='<p>'+t('本次运行没有完成 30 分钟随访的样本，恢复率暂不可计算。','No assignment completed 30 minutes of follow-up. Recovery rates are unavailable.')+'</p>';
+  if(scheduled){
+   const names=smoke?['after_20s','after_40s']:['after_10m','after_20m'];
+   const labels=[t('对照组 · 再次出现','Control · reactive'),t('实验组 · 再次出现','Treatment · reactive'),...(smoke?['+20 s','+40 s']:['+10 min','+20 min'])];
+   html+='<p>'+(smoke?t('HK 原测试机使用加速时间。冷却 10 秒，随访 60 秒，仅用于验证流程。','Accelerated HK check with a 10 s cooldown and 60 s follow-up. Use for functional validation only.'):t('两组均保留一次再次出现时的查询，实验组还会在首次失败后 10 和 20 分钟复查。','Both arms keep one reactive lookup. Treatment adds checks 10 and 20 minutes after failure.'))+'</p>';
+   if(smoke)html+='<p>'+t('待采样节点队列容量','Frontier capacity')+' · '+fmt(run.frontier_queue_cap)+'</p>';
+   html+='<div class="scroll">'+table(t(['轮次','查询','TCP','校验成功','未触发补抓前查询','其中成功'],['Round','Lookups','TCP','Verified','Before reactive lookup','Verified subset']),
+    ['control','reactive',...names].map((k,i)=>[labels[i],...['lookups','tcp_starts','verified','lookups_without_signal','verified_without_signal'].map(f=>fmt(s['schedule_'+k+'_'+f]))]))+'</div>';
+  }
   if(run.strata.length){
-   const label={values:'get_peers',announce:'announce_peer',ignored_sample:t('采样去重','Sample dedup')};
+   const label={scheduled_failure:t('首次失败','First failure'),values:'get_peers',announce:'announce_peer',ignored_sample:t('采样去重','Sample dedup')};
    html+='<details><summary>'+t('按入组时间与来源查看','By enrollment time and source')+'</summary><div class="scroll">'+table(
     t(['时段','来源','实验组成功 / 随访','实验组','对照组成功 / 随访','对照组'],['Hour','Source','Treatment successes / followed','Treatment','Control successes / followed','Control']),
     run.strata.filter(a=>a.control.assigned+a.treatment.assigned).map(a=>[a.from_hour+'–'+(a.from_hour+4)+'h',label[a.source],

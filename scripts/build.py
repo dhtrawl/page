@@ -2,8 +2,8 @@
 import sys,json,re,pathlib
 labels={'long24h':'v0.2.9','phase2':'Phase 2','phase25':'Phase 2.5','step1':'Phase 3 · IPv6','phase4':'Phase 4','phase1':'Phase 1','p41':'Phase 4.1','p42':'Phase 4.2','p42b':'Phase 4.2b','p43':'Phase 4.3','p5':'Phase 5','p5b':'Phase 5b','p5c':'Phase 5c','p5d':'Phase 5d','latest':'6f7c0cd','window':'Window','math':'Math'}
 commits={'phase2':'78309ad','step1':'dfa6745','phase4':'2c69130','p41':'ff64fe2','p42':'e5774a1','p42b':'5af6fa3','p43':'c00cfff','p5c':'0d55629','p5d':'1acd379','latest':'6f7c0cd'}
-labels.update(phase6='Phase 6.0', phase6detail='Phase 6 Detail', phase61='Phase 6.1', phase62='Phase 6.2')
-commits.update(phase6='e57edb3',phase6detail='0835ea9',phase61='7baf567',phase62='755de67')
+labels.update(phase6='Phase 6.0', phase6detail='Phase 6 Detail', phase61='Phase 6.1', phase62='Phase 6.2', phase63hk='Phase 6.3 · HK', phase63='Phase 6.3')
+commits.update(phase6='e57edb3',phase6detail='0835ea9',phase61='7baf567',phase62='755de67',phase63hk='3350bc9',phase63='3350bc9')
 runs=[]
 archive=pathlib.Path('public/data/runs.js')
 if '--merge' in sys.argv:
@@ -21,7 +21,7 @@ for path in sys.argv[1:]:
         name=tag+'-'+d['run']
         key=name
         if not d['file'].startswith(('phase6-detail-' if tag=='phase6detail' else tag+'-') +
-                ('8e86460' if tag=='phase62' else commits[tag])+'-'):
+                ({'phase62':'8e86460','phase63':'f7fe0d2','phase63hk':'f7fe0d2'}.get(tag) or commits[tag])+'-'):
             raise ValueError("Register the commit before publishing this series")
     label=labels[tag]
     trial=re.search(r'_(8b|16b)_',key)
@@ -29,6 +29,8 @@ for path in sys.argv[1:]:
     trial=re.search(r'(_r|120-)([12])$',key)
     if trial: label+=' · R'+trial[2]
     if 'phase_tag' in d and d['run'].startswith('120-r'): label+=' · R'+d['run'][-1]
+    if tag=='phase63hk' and d['frontier_queue_cap']==2:
+        label+=' · Q2'
     if tag=='window': label+=' · '+key.split('-')[1]
     if tag in ('long24h','phase2','phase25','step1'): d.pop('modified_utc',None)
     # Compact Phase 4 series lacks run totals. Source: dhtrawl-core e0ed94a docs/benchmark.md

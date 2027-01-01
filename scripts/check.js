@@ -26,7 +26,14 @@ for(const r of runs){
   }
   const n=k=>r.crawl_stats['recovery_trial_'+k];
   assert.ok(n('verified')<=n('tcp_starts')&&n('tcp_starts')<=n('started'));
-  if(r.early_recovery_trial)assert.ok(n('started')<=n('lookup_untried')&&n('lookup_untried')<=n('lookup_values')&&n('lookup_values')<=n('lookup_ok')&&n('lookup_ok')<=n('lookups'));
+  if(r.scheduled_recovery_trial){
+   const windows=r.smoke_timing_secs?['after_20s','after_40s']:['after_10m','after_20m'];
+   for(const key of ['lookups','tcp_starts','verified']){
+    assert.equal(['control','reactive',...windows].reduce((sum,k)=>sum+r.crawl_stats['schedule_'+k+'_'+key],0),n(key));
+   }
+   assert.equal(!!r.smoke_timing_secs,r.phase_tag==='phase63hk');
+  }
+  if(r.early_recovery_trial||r.scheduled_recovery_trial)assert.ok(n('started')<=n('lookup_untried')&&n('lookup_untried')<=n('lookup_values')&&n('lookup_values')<=n('lookup_ok')&&n('lookup_ok')<=n('lookups'));
  }
  assert.ok(!/real_sample_torrents|info_hash|listen_v4|listen_v6|bootstrap_nodes/.test(JSON.stringify(r)));
 }

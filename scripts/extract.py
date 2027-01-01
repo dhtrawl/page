@@ -4,6 +4,18 @@ import glob, json, os, datetime, sys, re
 def numeric(data):
     return {k:v for k,v in data.items() if type(v) in (float,int,bool)}
 
+def rounds(stats):
+    result = {}
+    for name, counts in stats.get('recovery_trial_schedule', {}).items():
+        if name not in ('control','reactive','after_10m','after_20m','after_20s','after_40s'):
+            raise ValueError('Unexpected schedule')
+        for key in ('lookups','tcp_starts','verified','lookups_without_signal','verified_without_signal'):
+            n = counts[key]
+            if type(n) != int or n < 0:
+                raise ValueError('Invalid round counter')
+            result['schedule_'+name+'_'+key] = n
+    return result
+
 def sample(d):
     keys='elapsed_s interval_torrents_per_sec total_torrents unique_torrents cpu_percent_approx rss_mib ktable_nodes ktable_hashes interval_torrents cpu'.split()
     fields='sample_ok sample_fail sample_hashes_new sample_hashes_ignored get_peers_ok get_peers_fail metadata_success metadata_processed metadata_failed metadata_retries_sent metadata_retry_success metadata_duplicate_skipped inbound_get_peers_enqueued inbound_direct_peer_success peer_timeout ignore_hashes_rotations metadata_seen_rotations nodes_evicted hash_queue_dropped'.split()
@@ -22,29 +34,41 @@ def export(path):
         if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
             return
         folder = os.path.basename(os.path.dirname(path))
-        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
         if not match:
             raise ValueError('Unrecognized trial folder')
         tag = match[1].replace('-','')
         run = os.path.basename(path).removesuffix('.summary.json')
-        if not re.fullmatch(r'[0-9]+h?(?:-r[12])?',run):
+        if not re.fullmatch(r'120-r[1-4]' if tag=='phase63hk' else r'[0-9]+h?(?:-r[12])?',run):
             raise ValueError('Unrecognized run')
         r['file'] = folder + '_' + run + '.summary.json'
         r['phase_tag'] = tag
         r['run'] = run
+        if tag.startswith('phase63'):
+            if not d.get('scheduled_recovery_trial') or (tag == 'phase63hk') != ('smoke_timing_secs' in d):
+                raise ValueError('Incorrect test profile')
+            if tag == 'phase63hk':
+                if d['smoke_timing_secs'] != [10,20,40,60]:
+                    raise ValueError('Unknown accelerated clock')
+                r['smoke_timing_secs'] = d['smoke_timing_secs']
+            r['crawl_stats'].update(rounds(d['crawl_stats']))
         strata = d['crawl_stats'].get('recovery_trial_strata')
         if strata is not None:
             r['strata'] = []
             for a in strata:
-                if a['source'] not in ('ignored_sample','values','announce'):
+                if a['source'] not in ('ignored_sample','values','announce','scheduled_failure'):
                     raise ValueError('Unknown source')
                 r['strata'].append(dict(source=a['source'],from_hour=int(a['from_hour']),
                     control=numeric(a['control']),treatment=numeric(a['treatment'])))
         r['samples'] = []
         with open(path.removesuffix('.summary.json')+'.jsonl') as f:
             for w in map(json.loads,f):
+                if tag=='phase63hk' and w['record_type']=='header':
+                    r['frontier_queue_cap']=w['config']['frontier_queue_cap']
+                    if (r['frontier_queue_cap']==2) != (run in ('120-r3','120-r4')):
+                        raise ValueError('Unexpected queue profile')
                 if w['record_type'] in ('window','final'):
-                    r['samples'].append({**sample(w),**numeric(w),**numeric(w['crawl_stats'])})
+                    r['samples'].append({**sample(w),**numeric(w),**numeric(w['crawl_stats']),**rounds(w['crawl_stats'])})
         if w['record_type']!='final' or w['unique_torrents']!=r['unique_torrents']:
             raise ValueError('Missing or inconsistent final window')
     elif path.endswith('_summary.json'):
