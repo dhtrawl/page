@@ -87,3 +87,20 @@ if(adaptive.length){
   }
  }
 }
+
+const switchbacks = runs.filter(r=>r.phase_tag==='phase66hk');
+if(switchbacks.length){
+ assert.equal(switchbacks.length,3);
+ for(const r of switchbacks){
+  const a=r.switchback_analysis, b=r.family_switchback;
+  assert.equal(b.length*30+60,r.duration_secs);
+  assert.equal(a.differences.length,b.length/2);
+  assert.equal(a.seconds,15);
+  for(let i=0;i<b.length;i+=2){
+   assert.notEqual(b[i].weighted,b[i+1].weighted);
+   const count=row=>row.bins.slice(3).reduce((sum,n)=>sum+n,0);
+   assert.equal(a.differences[i/2],(count(b[i])-count(b[i+1]))*(b[i].weighted?1:-1)||0);
+  }
+  assert.equal(a.exact_p==null,r.duration_secs===120);
+ }
+}

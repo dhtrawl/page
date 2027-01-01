@@ -93,3 +93,12 @@ code{color:#bed5df}
 #recovery a{color:var(--mint)}
 #periods{max-width:100%;overflow-x:auto}
 @media(max-width:620px){.pair-bars>div{grid-template-columns:110px minmax(0,1fr) 42px;gap:6px;font-size:12px}}
+.switch-delta{position:relative;height:14px;min-width:130px;background:linear-gradient(to right,transparent 49.6%,var(--muted) 49.6% 50.4%,transparent 50.4%)}
+.switch-delta i{position:absolute;top:3px;height:8px;border-radius:2px}
+.switch-delta .positive{left:50%;background:var(--mint)}
+.switch-delta .negative{right:50%;background:var(--blue)}
+#settling button{white-space:nowrap}
+
+#phase66-pending{margin:0 0 20px;scroll-margin-top:80px}
+#phase66-pending p{font-size:14px;line-height:1.65;color:var(--muted)}
+#phase66-pending a{color:var(--mint)}

@@ -34,7 +34,7 @@ def export(path):
         if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
             return
         folder = os.path.basename(os.path.dirname(path))
-        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk|phase66hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
         if not match:
             raise ValueError('Unrecognized trial folder')
         tag = match[1].replace('-','')
@@ -44,6 +44,21 @@ def export(path):
         r['file'] = folder + '_' + run + '.summary.json'
         r['phase_tag'] = tag
         r['run'] = run
+        if tag=='phase66hk':
+            if (run not in ('120-r1','120-r2','660') or int(run.split('-')[0])!=d['duration_secs']
+                    or d['scaling_factor'] != 10 or d['duplicate_torrents'] or d['recovery_trial']
+                    or d['adaptive_peer_trial'] or d['peer_merge_trial']):
+                raise ValueError('Invalid switchback run')
+            r['family_switchback'] = []
+            for b in d['family_switchback']:
+                bins = b['bins']
+                if (type(b['weighted']) != bool or len(bins)!=6 or
+                        any(type(n)!=int or n<0 for n in bins)):
+                    raise ValueError('Invalid time bin')
+                numeric_fields = numeric({k:b[k] for k in ('weighted','ipv6','samples','changed')})
+                if len(numeric_fields)!=4:
+                    raise ValueError('Invalid switchback counters')
+                r['family_switchback'].append(dict(numeric_fields,bins=bins))
         if tag=='phase65hk':
             if (d.get('adaptive_peer_trial') != (run in ('120-r2','120-r3'))
                     or d['scaling_factor'] != 10 or d['duration_secs'] != 120
@@ -73,9 +88,12 @@ def export(path):
         r['samples'] = []
         with open(path.removesuffix('.summary.json')+'.jsonl') as f:
             for w in map(json.loads,f):
-                if tag in ('phase63hk','phase64hk','phase65hk') and w['record_type']=='header':
+                if tag in ('phase63hk','phase64hk','phase65hk','phase66hk') and w['record_type']=='header':
                     r['frontier_queue_cap']=w['config']['frontier_queue_cap']
-                    if tag in ('phase64hk','phase65hk') and r['frontier_queue_cap']!=4096:
+                    if tag=='phase66hk' and not (w['config']['family_switchback'] and w['config']['allow_ipv6']
+                            and w['config']['get_peers_timeout_ms']==2000 and w['config']['report_interval_secs']==30):
+                        raise ValueError('Wrong switchback profile')
+                    if tag in ('phase64hk','phase65hk','phase66hk') and r['frontier_queue_cap']!=4096:
                         raise ValueError('Unexpected ABBA queue size')
                     if tag=='phase63hk' and (r['frontier_queue_cap']==2) != (run in ('120-r3','120-r4')):
                         raise ValueError('Unexpected queue profile')

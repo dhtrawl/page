@@ -76,3 +76,16 @@ A uses the default policy. Both B runs adapt scheduling to source yield. Within 
 python3 -B scripts/adaptive_peers.py
 python3 -B -m unittest discover -s scripts -p 'test*.py'
 ```
+
+## Phase 6.6 · HK switchback
+
+[双栈调度实验 / Scheduler experiment](https://dhtrawl.github.io/page/#phase66-pending) · [时长模型](https://dhtrawl.github.io/dhtrawl-core/family-switchback.html) · [Duration model](https://dhtrawl.github.io/dhtrawl-core/family-switchback.en.html)
+
+[阶段数据](public/data/phase66-checkpoint.json)尚未计入完整归档。两轮 120 秒用于流程检查。660 秒主实验预热 60 秒，十个分钟内分别随机选择 AB 或 BA，每段 30 秒。只改变采样来源权重。主比较使用后 15 秒的去重产出。完整导出后公开每段六个 5 秒计数，支持复算和敏感性分析。
+
+The [checkpoint](public/data/phase66-checkpoint.json) is outside the full archive. Two 120 s checks precede the 660 s primary run. After 60 s of warm-up, each of ten minutes independently randomizes two 30 s blocks to AB or BA. Only sample-source weights change. Primary outcomes use distinct outputs in the final 15 s. After export, six five-second counts per block support sensitivity checks.
+
+```sh
+python3 -B scripts/switchback.py
+python3 -B -m unittest discover -s scripts -p 'test*.py'
+```

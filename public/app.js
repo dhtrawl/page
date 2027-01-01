@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
-const category=r=>r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const category=r=>r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -32,7 +32,21 @@ function select(r,scroll=false){
 function cards(id,list){
  $(id).innerHTML=list.map(([name,value,desc,unit])=>'<div class="card"><span>'+name+'</span><i>'+unit+'</i><b>'+value+'</b><div>'+desc+'</div></div>').join('');
 }
+function checkpoint(){
+ const pending=$('phase66-pending');
+ pending.hidden=RUNS.some(r=>r.phase_tag==='phase66hk'&&r.duration_secs===660);
+ if(pending.hidden)return;
+ const title=t('双栈调度 · 等待完整数据','Dual-stack scheduling · Awaiting export');
+ pending.innerHTML='<div class="row"><h2>Phase 6.6 · '+title+'</h2><small>HK · 2027-01-01</small></div>'+
+  '<p>'+t('两次 120 秒检查采用相反顺序。下表比较各段后 15 秒的去重速度，两次检查均不参与主检验。','Two 120 s checks used opposite orders. Rates use the final 15 s of each block. Neither check enters the primary test.')+'</p>'+
+  '<div class="scroll">'+table(t(['检查','顺序','全程去重','A 原调度 /s','B 自适应 /s','相对差'],['Check','Order','Full unique','A Original /s','B Adaptive /s','Change']),
+  [['120-r1','AB','6,515','61.20','69.40','+13.40%'],['120-r2','BA','5,729','54.80','43.07','−21.41%']])+'</div>'+
+  '<p>'+t('660 秒主实验最后核实至约 334 秒，累计去重 17,118 条，混合均速 51.22 条/秒。SSH 超时，完成状态待确认。此处数据未计入正式排名。','The last verified checkpoint of the 660 s run was around 334 s with 17,118 unique outputs, 51.22/s across both policies. SSH timed out. Completion is unconfirmed. These summaries are outside the rankings.')+'</p>'+
+  '<p><a href="https://dhtrawl.github.io/dhtrawl-core/family-switchback'+(en?'.en':'')+'.html">'+t('查看测试时长推导 ↗','Duration calculations ↗')+'</a> · <a href="https://dhtrawl.github.io/page/data/phase66-checkpoint.json">'+t('已核实数据 JSON ↗','Checkpoint JSON ↗')+'</a></p>';
+}
+
 function render(){
+ checkpoint();
  document.documentElement.lang=en?'en':'zh-CN';txt('lang',en?'中文':'EN');
  $('nav').innerHTML=['top','detail','archive'].map((k,i)=>'<a href="#'+k+'">'+[t('总览','Overview'),t('运行详情','Diagnostics'),t('历史数据','Archive')][i]+'</a>').join('');
  $('latest').hidden=!latest;
@@ -42,7 +56,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -80,6 +94,47 @@ function render(){
  archive();
  txt('foot',t('数据来自公网 DHT 的独立爬虫测试，未计入模拟实验。各轮网络条件不同，同档按全程去重均速排序。曲线使用各窗口原始产出，窗口峰值取自已保存的 CPU 样本。缺失值用 — 表示。下载文件仅含汇总与数值时序。','Public DHT crawl runs only. Simulations excluded. Network conditions vary. Rankings use unique throughput over the full run. Curves show reported intervals. CPU peaks use saved windows. A dash indicates missing data. Downloads contain aggregate diagnostics and numeric samples.'));
 }
+function switchbackPanel(el,skip=15){
+ const a=run.switchback_analysis,blocks=run.family_switchback, main=run.duration_secs===660;
+ const mark=x=>(x>0?'+':'')+fmt(x,2), seconds=30-skip;
+ const count=b=>b.bins.slice(skip/5).reduce((x,y)=>x+y,0);
+ const pairs=[];
+ for(let i=0;i<blocks.length;i+=2){
+  const first=blocks[i].weighted;
+  const x=blocks[i+Number(first)],y=blocks[i+Number(!first)];
+  pairs.push({order:first?'BA':'AB',control:count(x),weighted:count(y),x,y});
+ }
+ const sum=k=>pairs.reduce((s,p)=>s+p[k],0);
+ const control=sum('control'),weighted=sum('weighted');
+ const change=control?mark(100*(weighted-control)/control)+'%':'—';
+ const rateOf=v=>fmt(v/(seconds*pairs.length),2)+' /s';
+ const box=(title,value,note)=>'<div><span>'+title+'</span><strong>'+value+'</strong><small>'+note+'</small></div>';
+ el.hidden=false;
+ let html='<div class="row"><h2>'+t('双栈调度能提高整机产出吗？','Does dual-stack scheduling increase output?')+'</h2><small>'+
+   (main?t('主分析 · 10 对','Primary run · 10 pairs'):t('流程检查 · 单对','Preflight · one pair'))+'</small></div>';
+ html+='<p>'+t('预热 60 秒后，每分钟随机选 AB 或 BA 顺序。A 用原权重，B 按来源产出调权。两组保持原 Peer 顺序。切换下方选项可查看忽略每段开头若干秒后，结论如何变化。','After a 60 s warm-up, each minute randomly uses AB or BA. A keeps original weights. B adapts to source yield. Both use original peer order. Change the settling time to compare different parts of each block.')+'</p>';
+ html+='<div class="row"><span>'+t('每段开头忽略','Skip per block')+'</span><div class="seg" id="settling"></div></div>';
+ const note=!main?t('不参与主检验','Excluded from primary test'):skip===15?t('双侧精确 p ','Exact two-sided p ')+fmt(a.exact_p,4):t('敏感性分析','Sensitivity check');
+ html+='<div class="arms">'+box(t('B 相对 A','B versus A'),change,note)+box(t('A · 原调度','A · Original'),rateOf(control),fmt(control)+t(' 条去重',' unique'))+
+   box(t('B · 自适应','B · Adaptive'),rateOf(weighted),fmt(weighted)+t(' 条去重',' unique'))+'</div>';
+ const width=Math.max(1,...pairs.map(p=>Math.abs(p.weighted-p.control)));
+ const rows=pairs.map((p,i)=>{
+  const d=p.weighted-p.control;
+  const bar='<div class="switch-delta"><i class="'+(d<0?'negative':'positive')+'" style="width:'+49*Math.abs(d)/width+'%"></i></div>';
+  return ['#'+(i+1)+' · '+p.order,fmt(p.control/seconds,2),fmt(p.weighted/seconds,2),bar,mark(d/seconds),pct(p.x.ipv6,p.x.samples),pct(p.y.ipv6,p.y.samples)];
+ });
+ html+='<div class="scroll">'+table(t(['分钟对','A /s','B /s','← A 优 · B 优 →','B − A /s','A IPv6','B IPv6'],['Pair','A /s','B /s','← A wins · B wins →','B − A /s','A IPv6','B IPv6']),rows)+'</div>';
+ html+='<p>'+t('IPv6 占比按整段采样发起数计算。主检验只使用 660 秒运行中每段的后 15 秒，队列积压或延迟回报可能跨段。','IPv6 shares cover all sample starts in each block. The primary test uses the final 15 s of each block in the 660 s run. Queues and delayed rewards can span blocks.')+'</p>';
+ if(main){
+  html+='<h3>'+t('要识别多大提升，需要测多久？','How much time for each target lift?')+'</h3>'+
+   '<div class="signals">'+[5,10,15].map(p=>'<div><span>'+t('目标提升 ','Target lift ')+p+'%</span><b>'+fmt(a.planned_pairs[p]+1)+t(' 分钟',' min')+'</b></div>').join('')+'</div>'+
+   '<p>'+t('规划值含一次预热。用主分析的配对差标准差 ','Planning estimates include one warm-up. The primary paired SD is ')+fmt(a.sd,2)+t(' 条/秒，假设每分钟独立、波动不变，双侧 5% 显著性、80% 功效。真实网络可能需要更长。',' /s. Assumes independent, stationary pairs, two-sided 5% significance and 80% power. Live conditions may require longer.')+'</p>';
+ }
+ html+='<p><a href="https://dhtrawl.github.io/dhtrawl-core/family-switchback'+(en?'.en':'')+'.html">'+t('查看实验记录和样本量推导 ↗','Design and sample size calculations ↗')+'</a></p>';
+ el.innerHTML=html;
+ buttons('settling',[[10,'10 s'],[15,t('15 s · 主','15 s · Primary')],[20,'20 s']],skip,k=>switchbackPanel(el,k));
+}
+
 function adaptivePanel(el){
  const a=run.adaptive_analysis,s=run.crawl_stats;
  const label=run.adaptive_peer_trial?t('B · 任务内随机分组','B · Randomized jobs'):t('A · 关闭自适应','A · Adaptive mode disabled');
@@ -148,6 +203,7 @@ function mergePanel(el){
 
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(run.switchback_analysis)return switchbackPanel(el);
  if(run.adaptive_analysis)return adaptivePanel(el);
  if(run.pair_analysis)return mergePanel(el);
  el.hidden=s.recovery_first_failed==null;

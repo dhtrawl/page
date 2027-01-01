@@ -1,0 +1,10 @@
+{
+ "phase": "6.6 HK",
+ "commit": "2960ae9",
+ "status": "awaiting_final_export",
+ "checks": [
+  {"run":"120-r1","completed":true,"unique":6515,"rate":54.185712355052466,"cpu_percent":79.83555685282403,"peak_rss_mib":199.10546875,"order":"AB","a_per_s":61.2,"b_per_s":69.4,"difference_percent":13.398692810457517,"ipv6_share_a_percent":82.97567954220315,"ipv6_share_b_percent":97.1825063078217,"skip10_percent":17.208904109589042,"skip20_percent":3.9156626506024095},
+  {"run":"120-r2","completed":true,"unique":5729,"rate":47.567712147848326,"cpu_percent":78.74536254323505,"peak_rss_mib":190.46875,"order":"BA","a_per_s":54.8,"b_per_s":43.06666666666667,"difference_percent":-21.41119221411192,"ipv6_share_a_percent":48.645161290322584,"ipv6_share_b_percent":43.10148232611174,"skip10_percent":-25.13134851138354,"skip20_percent":-13.320825515947467}
+ ],
+ "primary":{"run":"660","completed":null,"elapsed_s_rounded":334,"unique":17118,"rate_rounded":51.22,"window_cpu_percent_rounded":75.7,"rss_mib_rounded":194.33,"hash_queue_dropped":0,"interval_rates_rounded":[43.86,67.16,68.89,51.53,45.4,54.99,43.88,47.58,40.53,47.64,51.25]}
+}
