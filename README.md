@@ -1,14 +1,14 @@
 # dhtrawl · Benchmark Atlas
 
-[GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
+[GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.2](https://dhtrawl.github.io/page/#phase62-24h) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 69 次公网 DHT 实测和 12,691 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 79 次公网 DHT 实测和 14,356 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 69 real DHT runs and 12,691 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 79 real DHT runs and 14,356 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
-Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
+Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 全天完整随访恢复 50/5,454 (0.92%)，对照 0/5,454 (0.00%)。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
-Phase 6.1 randomized eligible hashes with untried peers at metadata deduplication. At 24 hours, recovery among fully followed assignments was 61/957 versus 0/963. In total, 913 extra TCP attempts yielded 63 verified results. Phase 6.2 enrolls earlier at sample deduplication. Compare the arms within each experiment. A dash indicates missing data or no completed follow-up.
+Phase 6.1 randomized eligible hashes with untried peers at metadata deduplication. At 24 hours, recovery among fully followed assignments was 61/957 versus 0/963. In total, 913 extra TCP attempts yielded 63 verified results. For Phase 6.2 the corresponding day-long results were 50/5,454 (0.92%) versus 0/5,454 (0.00%). Phase 6.2 enrolls earlier at sample deduplication. Compare the arms within each experiment. A dash indicates missing data or no completed follow-up.
 
 按时长分组，均速按全程唯一种子数和实际时间计算。早期采样可能早于终点。缺失指标显示为横线。文件修改时间仅作溯源。版本、协议栈、运行时间与网络环境均可能影响对比。
 
@@ -89,3 +89,38 @@ Two 120 s checks precede the 660 s primary run. After 60 s of warm-up, each of t
 python3 -B scripts/switchback.py
 python3 -B -m unittest discover -s scripts -p 'test*.py'
 ```
+
+## PR #2 · HK
+
+[120 s · ABBA](https://dhtrawl.github.io/page/#pr2hk-120-r2) · [660 s · BA](https://dhtrawl.github.io/page/#pr2hk-660-r1) · [1800 s](https://dhtrawl.github.io/page/#pr2hk-1800) · [PR #2](https://github.com/dhtrawl/dhtrawl-core/pull/2)
+
+A 为主线 `16ec5ef`，B 为修订版 `f9812e5`。同机串行，均为正常抓取。分时长显示实测均速、CPU、内存和丢弃计数。香港机主线 30 分钟复测中断，36 个完整窗口单列在香港机 30 分钟面板，不参与排名。中断原因未确认。
+
+A is main `16ec5ef` and B is the revised patch `f9812e5`. Runs were serial on one host with crawling active throughout. Compare throughput, CPU, memory and drops within each duration. The Hong Kong main run was interrupted. Its 36 complete windows are listed separately in the HK 30-minute panel and excluded from rankings. The cause is unknown.
+
+## 短测与长期表现 / Early versus later rates
+
+用 `python3 -B scripts/horizon.py` 复算。只保留逐窗去重计数完整的长测，取离分界点最近的窗口，用实际秒数计算前段与剩余时段的去重速率。两段无重叠。比较每两次运行的快慢顺序是否保持一致，平局计半。同一轮参与多次比较，配对不能看作独立样本。
+
+Run `python3 -B scripts/horizon.py` to reproduce. Keep long runs with complete per-window unique counters. Use the closest recorded boundary and actual durations to split early output from later output without overlap. Each pair of runs earns one point for keeping the same order and half a point for a tie. Comparisons share runs and are dependent.
+
+| 目标时长 / Horizon | 运行 / Runs | 前段 / Prefix | 与剩余时段同序 / Same order in remainder |
+|---|---:|---:|---:|
+| 4 h | 12 | 10 min | 38/66 (57.6%) |
+| 4 h | 12 | 30 min | 40/66 (60.6%) |
+| 4 h | 12 | 60 min | 45/66 (68.2%) |
+| 4 h | 12 | 120 min | 39/66 (59.1%) |
+| 24 h | 5 | 10 min | 10/10 (100%) |
+| 24 h | 5 | 30 min | 8/10 (80%) |
+| 24 h | 5 | 4 h | 3/10 (30%) |
+| 24 h | 5 | 12 h | 1/10 (10%) |
+
+这组探索性回看没有独立验证集。仅 5 次全天运行，前 10 分钟同序不能证明可用短测代替全天测试。6.2 前半天 49.91 条/秒，后半天 10.84 条/秒，分别排在最前和最后。
+
+This retrospective has no held-out validation set. With only five day runs, perfect ordering at 10 minutes cannot validate a shortcut. Phase 6.2 went from first in the initial 12 hours at 49.91/s to last in the remaining 12 hours at 10.84/s.
+
+[原基准机 30 分钟对照 / Original benchmark host, 30 min](https://dhtrawl.github.io/page/#pr2main-1800-r2)
+
+先运行主线 A，再运行修订版 B。服务全程不暂停。原基准机、香港机、历史 4.3 分别标注，避免混算不同机器和时段的均速。
+
+Main A ran first, then the revised B, with crawling active throughout. The original host, Hong Kong and historical 4.3 results are labeled separately to keep different environments and dates distinct.

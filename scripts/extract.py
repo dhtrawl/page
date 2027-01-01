@@ -34,16 +34,33 @@ def export(path):
         if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
             return
         folder = os.path.basename(os.path.dirname(path))
-        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk|phase66hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk|phase66hk|pr2hk|pr2main|pr2diag)-[a-f0-9]{7,40}-[0-9]{8}',folder)
         if not match:
             raise ValueError('Unrecognized trial folder')
         tag = match[1].replace('-','')
         run = os.path.basename(path).removesuffix('.summary.json')
-        if not re.fullmatch(r'120-r[1-4]' if tag in ('phase63hk','phase64hk','phase65hk') else r'[0-9]+h?(?:-r[12])?',run):
+        if tag=='pr2diag':
+            pattern = r'1800'
+        elif tag=='pr2main':
+            pattern = r'1800-r[12]'
+        elif tag=='pr2hk':
+            pattern = r'(?:120-r[1-4]|660-r[12]|1800(?:-r2)?)'
+        elif tag in ('phase63hk','phase64hk','phase65hk'):
+            pattern = r'120-r[1-4]'
+        else:
+            pattern = r'[0-9]+h?(?:-r[12])?'
+        if not re.fullmatch(pattern,run):
             raise ValueError('Unrecognized run')
         r['file'] = folder + '_' + run + '.summary.json'
         r['phase_tag'] = tag
         r['run'] = run
+        if tag in ('pr2hk','pr2main','pr2diag'):
+            if (d['duration_secs']!=int(run.split('-')[0]) or d['scaling_factor']!=10 or d['duplicate_torrents']
+                    or any(d.get(k) for k in ('observe_recovery','recovery_trial','family_switchback',
+                                              'peer_merge_trial','adaptive_peer_trial'))):
+                raise ValueError('Unexpected PR 2 run')
+            r['candidate'] = (tag=='pr2main' and run=='1800-r2') or (
+                tag=='pr2hk' and run in ('120-r2','120-r3','660-r1','1800'))
         if tag=='phase66hk':
             if (run not in ('120-r1','120-r2','660','1800') or int(run.split('-')[0])!=d['duration_secs']
                     or d['scaling_factor'] != 10 or d['duplicate_torrents'] or d['recovery_trial']
@@ -88,12 +105,15 @@ def export(path):
         r['samples'] = []
         with open(path.removesuffix('.summary.json')+'.jsonl') as f:
             for w in map(json.loads,f):
-                if tag in ('phase63hk','phase64hk','phase65hk','phase66hk') and w['record_type']=='header':
+                if tag in ('phase63hk','phase64hk','phase65hk','phase66hk','pr2hk','pr2main','pr2diag') and w['record_type']=='header':
                     r['frontier_queue_cap']=w['config']['frontier_queue_cap']
+                    if tag in ('pr2hk','pr2main','pr2diag') and not (w['config']['allow_ipv6']
+                            and w['config']['get_peers_timeout_ms']==2000 and w['config']['report_interval_secs']==30):
+                        raise ValueError('Wrong PR 2 config')
                     if tag=='phase66hk' and not (w['config']['family_switchback'] and w['config']['allow_ipv6']
                             and w['config']['get_peers_timeout_ms']==2000 and w['config']['report_interval_secs']==30):
                         raise ValueError('Wrong switchback profile')
-                    if tag in ('phase64hk','phase65hk','phase66hk') and r['frontier_queue_cap']!=4096:
+                    if tag in ('phase64hk','phase65hk','phase66hk','pr2hk','pr2main','pr2diag') and r['frontier_queue_cap']!=4096:
                         raise ValueError('Unexpected ABBA queue size')
                     if tag=='phase63hk' and (r['frontier_queue_cap']==2) != (run in ('120-r3','120-r4')):
                         raise ValueError('Unexpected queue profile')

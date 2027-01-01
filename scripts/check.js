@@ -104,3 +104,38 @@ if(switchbacks.length){
   assert.equal(a.exact_p==null,r.duration_secs===120);
  }
 }
+
+const pauseRuns=runs.filter(r=>r.phase_tag==='pr2hk').sort((a,b)=>a.id.localeCompare(b.id));
+if(pauseRuns.length){
+ assert.equal(pauseRuns.map(r=>r.candidate?'B':'A').join(''),pauseRuns.length===7?'ABBABBA':'ABBABABA');
+ for(const r of pauseRuns){
+  assert.equal(r.frontier_queue_cap,4096);
+  assert.equal(r.duration_secs,Number(r.run.split('-')[0]));
+  assert.equal(r.commit,r.candidate?'f9812e5':'16ec5ef');
+  assert.equal(r.duplicate_torrents,0);
+  assert.equal(r.allow_ipv6,true);
+  assert.equal(r.get_peers_timeout_ms,2000);
+ }
+}
+
+const primary=runs.filter(r=>r.phase_tag==='pr2main').sort((a,b)=>a.id.localeCompare(b.id));
+if(primary.length){
+ assert.equal(primary.map(r=>r.candidate?'B':'A').join(''),'AB');
+ for(const r of primary){
+  assert.equal(r.duration_secs,1800);
+  assert.equal(r.commit,r.candidate?'f9812e5':'16ec5ef');
+  assert.equal(r.frontier_queue_cap,4096);
+  assert.equal(r.duplicate_torrents,0);
+  assert.equal(r.allow_ipv6,true);
+  assert.equal(r.get_peers_timeout_ms,2000);
+ }
+}
+
+const interrupted=require('node:vm').runInNewContext(fs.readFileSync('public/data/interrupted.js','utf8')+'INTERRUPTED');
+assert.equal(interrupted.status,'interrupted');
+assert.equal(interrupted.final_record,false);
+assert.equal(interrupted.samples.length,36);
+assert.equal(interrupted.samples.at(-1).unique_torrents,63957);
+assert.ok(interrupted.samples.at(-1).elapsed_s<interrupted.planned_secs);
+assert.ok(!runs.some(r=>r.id===interrupted.id));
+assert.ok(!/real_sample_torrents|info_hash|listen_v4|listen_v6|bootstrap_nodes/.test(JSON.stringify(interrupted)));

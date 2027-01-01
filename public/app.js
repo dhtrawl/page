@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
-const category=r=>r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const category=r=>r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -42,7 +42,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -199,8 +199,79 @@ function mergePanel(el){
  el.innerHTML=html;
 }
 
+function pausePanel(el){
+ const runs=group().slice().sort((a,b)=>a.run.localeCompare(b.run));
+ const arm=flag=>{
+  const subset=runs.filter(r=>r.candidate===flag);
+  const seconds=subset.reduce((s,r)=>s+r.actual_duration_secs,0);
+  const total=subset.reduce((s,r)=>s+r.unique_torrents,0);
+  const cpu=subset.reduce((s,r)=>s+r.cpu_percent_approx*r.actual_duration_secs/100,0);
+  return {rate:total/seconds,cpu:cpu*100/seconds,efficiency:total/cpu};
+ };
+ const limited=run.phase_tag==='pr2diag';
+ const short=run.duration_secs===120,gate=run.duration_secs===1800,bench=run.phase_tag==='pr2main';
+ const signed=x=>(x>0?'+':'')+fmt(x,2);
+ const card=(title,change,before,after,unit)=>'<div><span>'+title+'</span><strong>'+change+'</strong><small>'+fmt(before,2)+' → '+fmt(after,2)+' '+unit+'</small></div>';
+ el.hidden=false;
+ let html='<div class="row"><h2>'+t('正常抓取时，暂停功能有多少开销？','How much does pause support cost during crawling?')+'</h2><small>PR #2 · '+(bench?'Bench':'HK')+' · '+(short?'ABBA':gate?'1800 s':'BA')+'</small></div>';
+ if(limited){
+  html='<div class="row"><h2>'+t('香港机 · 资源诊断','Hong Kong · Resource diagnostics')+'</h2><small>main · CPU 40%</small></div>';
+  html+='<p>'+t('仅测试主线。测试服务限制为单核的 40%，采集进程、服务和容器三层数据。单独记录，排除在正常速度对照之外。','Main only. A 40% single-core service quota was enforced. Process, service and container metrics are shown separately. Excluded from normal throughput comparisons.')+'</p>';
+ }
+ if(gate&&!bench&&!limited){
+  const windows=INTERRUPTED.samples,last=windows.at(-1);
+  html+='<p>'+t('修订版完成 30 分钟，项目验收门槛为 22.12 条/秒。主线测试中断，未产生最终报告，已排除在排名和相对变化计算之外。','The revised build completed 30 minutes against an absolute rate floor of 22.12/s. Main was interrupted without a final report and is excluded from rankings and relative changes.')+'</p>';
+  html+='<details><summary>'+t('主线中断记录','Interrupted main run')+' · '+fmt(windows.length)+t(' 个完整窗口',' complete windows')+' · '+fmt(last.elapsed_s,1)+' s</summary>';
+  html+='<p>'+t('最后落盘于 15:50:07，容器 16:18 重启。中断原因未确认，容器内没有找到 OOM 记录。','Last write at 15:50:07, container restarted at 16:18 UTC+8. Cause unknown. No OOM record was available inside the container.')+'</p>';
+  html+='<button id="partialDownload">'+t('下载中断记录','Download partial run')+' JSON</button>';
+  html+='<div class="scroll">'+table(t(['秒','累计去重','累计 /s','窗口 /s','CPU','RSS MiB','峰值 MiB','丢弃'],['Seconds','Unique','Mean /s','Interval /s','CPU','RSS MiB','Peak MiB','Drops']),windows.map(w=>[fmt(w.elapsed_s,1),fmt(w.unique_torrents),fmt(w.unique_torrents/w.elapsed_s,2),fmt(w.interval_torrents_per_sec,2),fmt(w.cpu_percent_approx,1)+'%',fmt(w.rss_mib,1),fmt(w.peak_rss_mib,1),fmt(w.crawl_stats.hash_queue_dropped)]))+'</div></details>';
+ }
+ if(runs.length>=2){
+ const a=arm(false),b=arm(true);
+ if(bench)html+='<p>'+t('原基准机，同一时段先后运行主线 A、修订版 B 各 30 分钟。两轮都自动启动并持续抓取，未主动暂停。单次顺序对照受公网和时段差异影响。','On the original benchmark host, main A ran first and the revised build B followed for 30 minutes each. Both started automatically and ran without a pause. Network and time variation affect a single sequential comparison.')+'</p>';
+ if(gate&&!bench)html+='<p>'+t('同机各 30 分钟，B 为重启前修订版，A 为重启后带内存监测的主线复测。系统状态与时段不同，仅作描述性比较。','Same-host 30-minute runs. Revised build B ran first, followed by main A. Both started automatically with no pauses. Time variation can affect this single comparison. The absolute rate floor is 22.12/s.')+'</p>';
+ if(!short&&!gate)html+='<p>'+t('修订版 B 与主线 A 各运行 660 秒，先 B 后 A。每个版本只有一轮，时段变化可能造成差异。','The revised build B ran first, followed by main A. Each ran once for 660 s. Time variation can influence the comparison.')+'</p>';
+ if(short)html+='<p>'+t('A 为合并前主线，B 为修订版。四轮独立启动，每轮 120 秒，均未触发暂停。两组均速按实际运行时间加权。公网波动和冷启动都会影响对比，短测无法证明零开销。','A is main before the merge. B includes the revised patch. Four fresh 120 s runs with no pauses. Rates use total elapsed time per version. Network noise and cold starts limit the comparison. Short runs cannot prove zero overhead.')+'</p>';
+ html+='<div class="arms">'+card(t('去重速率变化','Unique rate change'),signed(100*(b.rate/a.rate-1))+'%',a.rate,b.rate,'/s')+
+  card(t('平均 CPU 差值','Mean CPU difference'),signed(b.cpu-a.cpu)+' pp',a.cpu,b.cpu,'%')+
+  card(t('每 CPU 秒产出变化','Yield per CPU second'),signed(100*(b.efficiency/a.efficiency-1))+'%',a.efficiency,b.efficiency,'/CPU s')+'</div>';
+ }
+ const labels=t(['轮次','提交','去重 /s','唯一种子','CPU','峰值 MiB','哈希队列丢弃','UDP 缓冲错误'],['Run','Commit','Unique /s','Unique','CPU','Peak MiB','Hash drops','UDP buffer errors']);
+ html+='<div class="scroll">'+table(labels,runs.map(r=>[(r===run?'● ':'')+(gate?'1800 s':'R'+r.run.slice(-1))+' · '+(r.candidate?'B':'A'),r.commit,fmt(rate(r),2),fmt(r.unique_torrents),fmt(r.cpu_percent_approx,2)+'%',fmt(r.peak_rss_mib,1),fmt(r.crawl_stats.hash_queue_dropped),fmt(r.udp_rcvbuf_errors_delta)]))+'</div>';
+ const diagnostic=runs.find(r=>r.resource_samples);
+ if(diagnostic){
+  const samples=diagnostic.resource_samples;
+  const min=k=>Math.min(...samples.map(r=>r[k])),max=k=>Math.max(...samples.map(r=>r[k]));
+  const change=k=>samples.at(-1)[k]-samples[0][k];
+  html+='<h3>'+t('主线复测 · 容器内存','Main retest · Container memory')+'</h3>';
+  html+='<div class="signals">'+[
+   [t('服务 CPU 均值','Mean service CPU'),fmt(change('service_cpu_usec')/change('epoch')/10000,2)+'%'],
+   [t('服务限流周期','Throttled periods'),fmt(change('service_throttled'))+' / '+fmt(change('service_periods'))],
+   [t('服务限流累计','Service throttling'),fmt(change('service_throttled_usec')/1e6,1)+' s'],
+   [t('可用内存最低','Min available'),fmt(min('available_kib')/1024,1)+' MiB'],
+   [t('Swap 最大占用','Max swap used'),fmt(512-min('swap_free_kib')/1024,1)+' MiB'],
+   [t('进程 RSS 采样峰值','Peak sampled RSS'),fmt(max('hwm_kib')/1024,1)+' MiB'],
+   [t('内存完全阻塞时长','Full memory stalls'),fmt(change('psi_full_us')/1e6,3)+' s'],
+   ['OOM kills · cgroup',fmt(change('oom_kill'))],['OOM kills · service',fmt(change('service_kill'))]
+  ].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div>';
+  html+='<p>'+t('主动设置的 CPU 配额会触发服务限流。只有宿主机事件记录才能确认服务商是否曾限制或终止容器。','The configured quota can throttle this service. Confirming a provider-side limit or termination requires host records.')+'</p>';
+  html+='<p>'+fmt(samples.length)+t(' 次采样。计数仅覆盖本轮，无法据此判定上次中断的原因。',' observations. Counters cover the retest only and cannot establish the cause of the earlier interruption.')+'</p>';
+ }
+ if(bench){
+  const history=RUNS.find(r=>r.id==='bench_rm9_p43_1800');
+  const stages=t(['版本','新 Hash/s','get_peers 成功/s','元数据完成/s','转化率','去重/s'],['Version','New hashes/s','get_peers OK/s','Tasks/s','Conversion','Unique/s']);
+  html+='<h3>'+t('抓取过程与历史记录','Pipeline and historical results')+'</h3><div class="scroll">'+table(stages,[history,...runs].filter(Boolean).map(r=>{
+   const s=r.crawl_stats,sec=r.actual_duration_secs||r.duration_secs;
+   return [r===history?'4.3':r.candidate?'B · PR #2':'A · main',fmt(s.sample_hashes_new/sec,2),fmt(s.get_peers_ok/sec,2),fmt(s.metadata_processed/sec,2),pct(r.unique_torrents,s.metadata_processed),fmt(rate(r),2)];
+  }))+'</div><p>'+t('历史 4.3 来自较早日期。转化率为去重产出除以完成的元数据任务。','The 4.3 record is from an earlier date. Conversion divides unique output by completed metadata tasks.')+'</p>';
+ }
+ el.innerHTML=html+'<p><a href="https://github.com/dhtrawl/dhtrawl-core/pull/2">'+t('查看暂停功能的修改和测试 ↗','Review changes and tests ↗')+'</a></p>';
+ if($('partialDownload'))$('partialDownload').onclick=()=>save(JSON.stringify(INTERRUPTED),INTERRUPTED.id+'-partial.json','application/json');
+}
+
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(['pr2hk','pr2main','pr2diag'].includes(run.phase_tag))return pausePanel(el);
  if(run.switchback_analysis)return switchbackPanel(el);
  if(run.adaptive_analysis)return adaptivePanel(el);
  if(run.pair_analysis)return mergePanel(el);
