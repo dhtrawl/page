@@ -2,7 +2,7 @@
 import sys,json,re,pathlib
 labels={'long24h':'v0.2.9','phase2':'Phase 2','phase25':'Phase 2.5','step1':'Phase 3 · IPv6','phase4':'Phase 4','phase1':'Phase 1','p41':'Phase 4.1','p42':'Phase 4.2','p42b':'Phase 4.2b','p43':'Phase 4.3','p5':'Phase 5','p5b':'Phase 5b','p5c':'Phase 5c','p5d':'Phase 5d','latest':'6f7c0cd','window':'Window','math':'Math'}
 commits={'phase2':'78309ad','step1':'dfa6745','phase4':'2c69130','p41':'ff64fe2','p42':'e5774a1','p42b':'5af6fa3','p43':'c00cfff','p5c':'0d55629','p5d':'1acd379','latest':'6f7c0cd'}
-labels.update(phase6='Phase 6.0', phase6detail='Phase 6 Detail', phase61='Phase 6.1', phase62='Phase 6.2', phase63hk='Phase 6.3 · HK', phase63='Phase 6.3', phase64hk='Phase 6.4 · HK', phase65hk='Phase 6.5 · HK', phase66hk='Phase 6.6 · HK', pr2hk='PR #2 · HK', pr2main='PR #2 · Bench', pr2diag='HK · main · CPU 40%')
+labels.update(phase67='Phase 6.7',phase6='Phase 6.0', phase6detail='Phase 6 Detail', phase61='Phase 6.1', phase62='Phase 6.2', phase63hk='Phase 6.3 · HK', phase63='Phase 6.3', phase64hk='Phase 6.4 · HK', phase65hk='Phase 6.5 · HK', phase66hk='Phase 6.6 · HK', pr2hk='PR #2 · HK', pr2main='PR #2 · Bench', pr2diag='HK · main · CPU 40%')
 commits.update(pr2diag='16ec5ef',phase6='e57edb3',phase6detail='0835ea9',phase61='7baf567',phase62='755de67',phase63hk='3350bc9',phase63='3350bc9',phase64hk='fcc598e',phase65hk='60ac516',phase66hk='2960ae9')
 runs=[]
 archive=pathlib.Path('public/data/runs.js')
@@ -21,7 +21,7 @@ for path in sys.argv[1:]:
         name=tag+'-'+d['run']
         key=name
         if not d['file'].startswith(('phase6-detail-' if tag=='phase6detail' else tag+'-') +
-                ({'phase62':'8e86460','phase63':'f7fe0d2','phase63hk':'f7fe0d2','phase64hk':'23b2548','phase65hk':'6a8ebbb','phase66hk':'5e27caf','pr2hk':'fa9e286','pr2main':'fa9e286'}.get(tag) or commits[tag])+'-'):
+                ({'phase67':'c0b7e19','phase62':'8e86460','phase63':'f7fe0d2','phase63hk':'f7fe0d2','phase64hk':'23b2548','phase65hk':'6a8ebbb','phase66hk':'5e27caf','pr2hk':'fa9e286','pr2main':'fa9e286'}.get(tag) or commits[tag])+'-'):
             raise ValueError("Register the commit before publishing this series")
     label=labels[tag]
     trial=re.search(r'_(8b|16b)_',key)
@@ -31,6 +31,9 @@ for path in sys.argv[1:]:
     if 'phase_tag' in d and d['run'].startswith('120-r'): label+=' · R'+d['run'][-1]
     if tag in ('pr2hk','pr2main'):
         if d['duration_secs']==660 or tag=='pr2main': label+=' · R'+d['run'][-1]
+        label+=' · '+('B' if d['candidate'] else 'A')
+    if tag=='phase67':
+        if d['duration_secs']!=120: label+=' · R'+d['run'][-1]
         label+=' · '+('B' if d['candidate'] else 'A')
     if tag=='phase66hk':
         label+=' · '+str(d['duration_secs'])+'s'
@@ -55,6 +58,8 @@ for path in sys.argv[1:]:
     assert abs(d['unique_torrents_per_sec']*d.get('actual_duration_secs',d['duration_secs'])-d['unique_torrents'])<100
     fields=sorted(set().union(*rows))
     d.update(id=name,label=label,commit=commits.get(tag),fields=fields,points=[[r.get(k) for k in fields] for r in rows])
+    if tag=='phase67':
+        d['commit']='f591750' if d['candidate'] else '11050be'
     if tag in ('pr2hk','pr2main'):
         d['commit']='f9812e5' if d['candidate'] else '16ec5ef'
     if 'phase_tag' in d:

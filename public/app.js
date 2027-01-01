@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
-const category=r=>r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const category=r=>r.phase_tag==='phase67'?'yield'+r.duration_secs:r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -89,7 +89,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%',yield120:'Bench 6.7 · 120s',yield660:'Bench 6.7 · 660s',yield1800:'Bench 6.7 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -316,8 +316,42 @@ function pausePanel(el){
  if($('partialDownload'))$('partialDownload').onclick=()=>save(JSON.stringify(INTERRUPTED),INTERRUPTED.id+'-partial.json','application/json');
 }
 
+function yieldPanel(el){
+ el.hidden=false;
+ const runs=group().slice().sort((a,b)=>a.run.localeCompare(b.run));
+ const pooled=flag=>{
+  const rr=runs.filter(r=>r.candidate===flag);
+  const sum=f=>rr.reduce((n,r)=>n+f(r),0);
+  const seconds=sum(r=>r.actual_duration_secs),cpu=sum(r=>r.actual_duration_secs*r.cpu_percent_approx/100);
+  const unique=sum(r=>r.unique_torrents);
+  return {rate:unique/seconds,efficiency:unique/cpu,cpu:100*cpu/seconds};
+ };
+ const a=pooled(false),b=pooled(true);
+ const card=(k,av,bv,delta,unit)=>'<div><span>'+k+'</span><strong>'+(delta>0?'+':'')+fmt(delta,2)+unit+'</strong><small>'+fmt(av,2)+' → '+fmt(bv,2)+'</small></div>';
+ const order=runs.map(r=>r.candidate?'B':'A').join('');
+ const headings=t(['轮次','去重 /s','新哈希 /s','CPU','峰值 MiB','来源验证 v4 / v6','偏向 v4 / v6 / 等权','恢复 TCP / 验证','队列丢弃'],
+                  ['Run','Unique /s','New hashes /s','CPU','Peak MiB','Credits v4 / v6','Favor v4 / v6 / neutral','Recovery TCP / verified','Drops']);
+ const cells=runs.map(r=>{
+  const s=r.crawl_stats;
+  const diag=(...keys)=>r.candidate?keys.map(k=>fmt(s[k])).join(' / '):'—';
+  return [(r.id===run.id?'● ':'')+'R'+r.run.slice(-1)+' · '+(r.candidate?'B':'A'),fmt(rate(r),2),fmt(s.sample_hashes_new/r.actual_duration_secs,2),
+   fmt(r.cpu_percent_approx,2)+'%',fmt(r.peak_rss_mib,1),diag('yield_credit_v4','yield_credit_v6'),
+   diag('yield_favor_v4','yield_favor_v6','yield_neutral'),diag('recovery_trial_tcp_starts','recovery_trial_verified'),fmt(s.hash_queue_dropped)];
+ });
+ el.innerHTML='<div class="row"><h2>'+t('双栈调度与定向恢复','Dual-stack scheduling and targeted recovery')+'</h2><small>6.7 · '+order+'</small></div>'+
+  '<p>'+t('A 为合并 PR #2 后的主线，B 同时打开调度与恢复试验。每组按实际时长合并，单轮依次运行，网络波动仍可能影响结果。',
+           'A is main after PR #2. B enables both experiments. Rates use total counts and elapsed seconds per arm. These serial runs remain sensitive to network variation.')+'</p>'+
+  '<div class="arms">'+card(t('去重 /s','Unique /s'),a.rate,b.rate,100*(b.rate/a.rate-1),'%')+
+   card(t('平均 CPU','Mean CPU'),a.cpu,b.cpu,b.cpu-a.cpu,' pp')+
+   card(t('每 CPU 秒产出','Unique per CPU second'),a.efficiency,b.efficiency,100*(b.efficiency/a.efficiency-1),'%')+'</div>'+
+  '<div class="scroll">'+table(headings,cells)+'</div>'+
+  '<p>'+t('来源验证按最初发现哈希的网络计数。每 15 秒重新评估权重，队列积压时提前恢复等权。120 秒短测早于恢复冷却期，不能说明长时表现。',
+   'Credits follow the original discovery network. Weights update every 15 seconds and return to neutral early on queue pressure. A 120-second test ends before recovery eligibility and cannot establish long-run yield.')+'</p>';
+}
+
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(run.phase_tag==='phase67')return yieldPanel(el);
  if(['pr2hk','pr2main','pr2diag'].includes(run.phase_tag))return pausePanel(el);
  if(run.switchback_analysis)return switchbackPanel(el);
  if(run.adaptive_analysis)return adaptivePanel(el);

@@ -152,3 +152,22 @@ for(const run of runs.filter(r=>r.phase_tag==='pr2diag')){
   }
  }
 }
+
+for(const dur of [120,660,1800]){
+ const group=runs.filter(r=>r.phase_tag==='phase67'&&r.duration_secs===dur).sort((a,b)=>a.id.localeCompare(b.id));
+ if(!group.length)continue;
+ assert.equal(group.map(r=>r.candidate?'B':'A').join(''),{120:'ABBA',660:'BA',1800:'AB'}[dur]);
+ for(const r of group){
+  assert.equal(r.commit,r.candidate?'f591750':'11050be');
+  assert.equal(r.frontier_queue_cap,4096);
+  assert.equal(r.duplicate_torrents,0);
+  assert.equal(!!r.adaptive_yield,r.candidate);
+  assert.equal(!!r.recovery_trial,r.candidate);
+  if(r.candidate){
+   const s=r.crawl_stats;
+   assert.ok(s.yield_favor_v4+s.yield_favor_v6+s.yield_neutral>0);
+   assert.ok(s.yield_credit_v4+s.yield_credit_v6<=s.metadata_success);
+   if(dur===120)assert.equal(s.recovery_trial_started,0);
+  }
+ }
+}
