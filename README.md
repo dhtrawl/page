@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 65 次公网 DHT 实测和 12,602 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 68 次公网 DHT 实测和 12,632 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 65 real DHT runs and 12,602 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 68 real DHT runs and 12,632 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -79,11 +79,11 @@ python3 -B -m unittest discover -s scripts -p 'test*.py'
 
 ## Phase 6.6 · HK switchback
 
-[双栈调度实验 / Scheduler experiment](https://dhtrawl.github.io/page/#phase66-pending) · [时长模型](https://dhtrawl.github.io/dhtrawl-core/family-switchback.html) · [Duration model](https://dhtrawl.github.io/dhtrawl-core/family-switchback.en.html)
+[双栈调度实验 / Scheduler experiment](https://dhtrawl.github.io/page/#phase66hk-660) · [时长模型](https://dhtrawl.github.io/dhtrawl-core/family-switchback.html) · [Duration model](https://dhtrawl.github.io/dhtrawl-core/family-switchback.en.html)
 
-[阶段数据](public/data/phase66-checkpoint.json)尚未计入完整归档。两轮 120 秒用于流程检查。660 秒主实验预热 60 秒，十个分钟内分别随机选择 AB 或 BA，每段 30 秒。只改变采样来源权重。主比较使用后 15 秒的去重产出。完整导出后公开每段六个 5 秒计数，支持复算和敏感性分析。
+两轮 120 秒用于流程检查。660 秒主实验预热 60 秒，十个分钟内分别随机选择 AB 或 BA，每段 30 秒。只改变采样来源权重。主比较使用后 15 秒的去重产出。公开每段六个 5 秒计数，支持复算和敏感性分析。
 
-The [checkpoint](public/data/phase66-checkpoint.json) is outside the full archive. Two 120 s checks precede the 660 s primary run. After 60 s of warm-up, each of ten minutes independently randomizes two 30 s blocks to AB or BA. Only sample-source weights change. Primary outcomes use distinct outputs in the final 15 s. After export, six five-second counts per block support sensitivity checks.
+Two 120 s checks precede the 660 s primary run. After 60 s of warm-up, each of ten minutes independently randomizes two 30 s blocks to AB or BA. Only sample-source weights change. Primary outcomes use distinct outputs in the final 15 s. Six five-second counts per block support sensitivity checks.
 
 ```sh
 python3 -B scripts/switchback.py

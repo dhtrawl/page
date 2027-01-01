@@ -32,21 +32,7 @@ function select(r,scroll=false){
 function cards(id,list){
  $(id).innerHTML=list.map(([name,value,desc,unit])=>'<div class="card"><span>'+name+'</span><i>'+unit+'</i><b>'+value+'</b><div>'+desc+'</div></div>').join('');
 }
-function checkpoint(){
- const pending=$('phase66-pending');
- pending.hidden=RUNS.some(r=>r.phase_tag==='phase66hk'&&r.duration_secs===660);
- if(pending.hidden)return;
- const title=t('双栈调度 · 等待完整数据','Dual-stack scheduling · Awaiting export');
- pending.innerHTML='<div class="row"><h2>Phase 6.6 · '+title+'</h2><small>HK · 2027-01-01</small></div>'+
-  '<p>'+t('两次 120 秒检查采用相反顺序。下表比较各段后 15 秒的去重速度，两次检查均不参与主检验。','Two 120 s checks used opposite orders. Rates use the final 15 s of each block. Neither check enters the primary test.')+'</p>'+
-  '<div class="scroll">'+table(t(['检查','顺序','全程去重','A 原调度 /s','B 自适应 /s','相对差'],['Check','Order','Full unique','A Original /s','B Adaptive /s','Change']),
-  [['120-r1','AB','6,515','61.20','69.40','+13.40%'],['120-r2','BA','5,729','54.80','43.07','−21.41%']])+'</div>'+
-  '<p>'+t('660 秒主实验最后核实至约 334 秒，累计去重 17,118 条，混合均速 51.22 条/秒。SSH 超时，完成状态待确认。此处数据未计入正式排名。','The last verified checkpoint of the 660 s run was around 334 s with 17,118 unique outputs, 51.22/s across both policies. SSH timed out. Completion is unconfirmed. These summaries are outside the rankings.')+'</p>'+
-  '<p><a href="https://dhtrawl.github.io/dhtrawl-core/family-switchback'+(en?'.en':'')+'.html">'+t('查看测试时长推导 ↗','Duration calculations ↗')+'</a> · <a href="https://dhtrawl.github.io/page/data/phase66-checkpoint.json">'+t('已核实数据 JSON ↗','Checkpoint JSON ↗')+'</a></p>';
-}
-
 function render(){
- checkpoint();
  document.documentElement.lang=en?'en':'zh-CN';txt('lang',en?'中文':'EN');
  $('nav').innerHTML=['top','detail','archive'].map((k,i)=>'<a href="#'+k+'">'+[t('总览','Overview'),t('运行详情','Diagnostics'),t('历史数据','Archive')][i]+'</a>').join('');
  $('latest').hidden=!latest;
@@ -126,6 +112,9 @@ function switchbackPanel(el,skip=15){
  html+='<div class="scroll">'+table(t(['分钟对','A /s','B /s','← A 优 · B 优 →','B − A /s','A IPv6','B IPv6'],['Pair','A /s','B /s','← A wins · B wins →','B − A /s','A IPv6','B IPv6']),rows)+'</div>';
  html+='<p>'+t('IPv6 占比按整段采样发起数计算。主检验只使用 660 秒运行中每段的后 15 秒，队列积压或延迟回报可能跨段。','IPv6 shares cover all sample starts in each block. The primary test uses the final 15 s of each block in the 660 s run. Queues and delayed rewards can span blocks.')+'</p>';
  if(main){
+  const full=flag=>blocks.filter(b=>b.weighted===flag).reduce((n,b)=>n+b.bins.reduce((i,j)=>i+j,0),0);
+  const totalA=full(false),totalB=full(true);
+  html+='<p>'+t('含切换等待期，预热后全部产出','All post-warm-up outputs, including settling')+' · A '+fmt(totalA)+' / B '+fmt(totalB)+' · '+mark(100*(totalB/totalA-1))+'%</p>';
   html+='<h3>'+t('要识别多大提升，需要测多久？','How much time for each target lift?')+'</h3>'+
    '<div class="signals">'+[5,10,15].map(p=>'<div><span>'+t('目标提升 ','Target lift ')+p+'%</span><b>'+fmt(a.planned_pairs[p]+1)+t(' 分钟',' min')+'</b></div>').join('')+'</div>'+
    '<p>'+t('规划值含一次预热。用主分析的配对差标准差 ','Planning estimates include one warm-up. The primary paired SD is ')+fmt(a.sd,2)+t(' 条/秒，假设每分钟独立、波动不变，双侧 5% 显著性、80% 功效。真实网络可能需要更长。',' /s. Assumes independent, stationary pairs, two-sided 5% significance and 80% power. Live conditions may require longer.')+'</p>';

@@ -98,7 +98,3 @@ code{color:#bed5df}
 .switch-delta .positive{left:50%;background:var(--mint)}
 .switch-delta .negative{right:50%;background:var(--blue)}
 #settling button{white-space:nowrap}
-
-#phase66-pending{margin:0 0 20px;scroll-margin-top:80px}
-#phase66-pending p{font-size:14px;line-height:1.65;color:var(--muted)}
-#phase66-pending a{color:var(--mint)}

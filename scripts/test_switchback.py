@@ -29,13 +29,6 @@ class Switchback(unittest.TestCase):
         p=Path(__file__).resolve().parents[1]/'public/data/runs.js'
         runs=json.loads(p.read_text().strip().removeprefix('const RUNS=').removesuffix(';'))
         selected=[r for r in runs if r.get('phase_tag')=='phase66hk']
-        if not selected:
-            checkpoint=json.loads((p.parent/'phase66-checkpoint.json').read_text())
-            self.assertEqual(len(checkpoint['checks']),2)
-            self.assertIsNone(checkpoint['primary']['completed'])
-            for r in checkpoint['checks']:
-                self.assertAlmostEqual(100*(r['b_per_s']/r['a_per_s']-1),r['difference_percent'])
-            return
         self.assertEqual(sorted(r['run'] for r in selected),['120-r1','120-r2','660'])
         for r in selected:
             self.assertEqual(analyze(r),r['switchback_analysis'])
