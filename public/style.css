@@ -100,3 +100,7 @@ code{color:#bed5df}
 #settling button{white-space:nowrap}
 .switch-pairs{max-height:520px;overflow:auto}
 .switch-pairs th{position:sticky;top:0;background:var(--card);z-index:1}
+#daySegments{margin:24px 0;border-top:2px solid #789fe3}
+#daySegments .row{justify-content:space-between;flex-wrap:wrap;gap:12px}
+#daySegments .track{min-width:74px}
+#daySegments p{color:var(--muted);line-height:1.65;margin-bottom:0}

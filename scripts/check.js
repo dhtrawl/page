@@ -139,3 +139,16 @@ assert.equal(interrupted.samples.at(-1).unique_torrents,63957);
 assert.ok(interrupted.samples.at(-1).elapsed_s<interrupted.planned_secs);
 assert.ok(!runs.some(r=>r.id===interrupted.id));
 assert.ok(!/real_sample_torrents|info_hash|listen_v4|listen_v6|bootstrap_nodes/.test(JSON.stringify(interrupted)));
+
+for(const run of runs.filter(r=>r.phase_tag==='pr2diag')){
+ const series=run.resource_samples;
+ assert.equal(run.cpu_quota_percent,40);
+ assert.equal(run.duration_secs,1800);
+ assert.ok(series.length>300&&series.at(-1).epoch-series[0].epoch>=1800);
+ for(const [i,s] of series.entries()){
+  assert.ok(Object.values(s).every(Number.isSafeInteger));
+  if(i)for(const key of ['epoch','oom','oom_kill','service_oom','service_kill','service_cpu_usec','service_throttled','service_periods']){
+   assert.ok(s[key]>=series[i-1][key]);
+  }
+ }
+}

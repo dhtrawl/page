@@ -32,6 +32,53 @@ function select(r,scroll=false){
 function cards(id,list){
  $(id).innerHTML=list.map(([name,value,desc,unit])=>'<div class="card"><span>'+name+'</span><i>'+unit+'</i><b>'+value+'</b><div>'+desc+'</div></div>').join('');
 }
+// Use the nearest saved boundaries. No interpolation of counters or throughput.
+let segmentHours=4;
+function dailySegments(r,hours){
+ const fields=['elapsed_s','unique_torrents','sample_hashes_new','sample_hashes_ignored','metadata_processed','sample_ok','recovery_trial_verified'];
+ const indexes=fields.map(k=>r.fields.indexOf(k));
+ if(r.duration_secs!==86400||indexes.slice(0,-1).some(i=>i<0))return [];
+ const time=p=>p[indexes[0]];
+ let prev=null;
+ const result=[];
+ for(let end=hours;end<=24;end+=hours){
+  const p=end===24?r.points.at(-1):r.points.reduce((a,b)=>Math.abs(time(a)-end*3600)<=Math.abs(time(b)-end*3600)?a:b);
+  const values=indexes.map(i=>p[i]==null||(prev&&prev[i]==null)?null:p[i]-(prev?prev[i]:0));
+  if(values.slice(0,-1).some(v=>v==null||v<0)||values[0]<=0)return [];
+  const [seconds,u,n,ignored,m,ok,recovered]=values;
+  result.push({end,seconds,u,n,ignored,m,ok,recovered,rate:u/seconds});
+  prev=p;
+ }
+ return result;
+}
+function dayPanel(){
+ const el=$('daySegments'),segments=dailySegments(run,segmentHours);
+ el.hidden=!segments.length;
+ if(el.hidden)return;
+ const first=segments[0],last=segments.at(-1);
+ const peak=Math.max(...segments.map(s=>s.rate));
+ const signals=[
+  [t('首段去重 /s','First segment /s'),fmt(first.rate,2)],
+  [t('末段去重 /s','Last segment /s'),fmt(last.rate,2)],
+  [t('末段相对首段','Last / first'),pct(last.rate,first.rate)],
+  [t('末段新增占比','Final new share'),pct(last.n,last.n+last.ignored)]
+ ];
+ const headers=t(['运行小时','去重 /s','成功采样 /s','新哈希 /s','新增占比','元数据任务 /s','任务转化率','恢复验证数','实际秒数'],
+                 ['Hours','Unique /s','Sample OK /s','New hashes /s','New share','Metadata tasks /s','Task yield','Recoveries','Seconds']);
+ const cells=segments.map(s=>[
+  (s.end-segmentHours)+'–'+s.end,
+  fmt(s.rate,2)+'<div class="track"><div style="width:'+100*s.rate/(peak||1)+'%"></div></div>',
+  fmt(s.ok/s.seconds,2),fmt(s.n/s.seconds,2),pct(s.n,s.n+s.ignored),
+  fmt(s.m/s.seconds,2),pct(s.u,s.m),fmt(s.recovered),fmt(s.seconds,1)
+ ]);
+ el.innerHTML='<div class="row"><h2>'+t('全天衰减从哪里开始？','Where does daily yield fall?')+'</h2><div class="seg" id="segments"></div></div>'+
+  '<div class="signals">'+signals.map(([name,v])=>'<div><span>'+name+'</span><b>'+v+'</b></div>').join('')+'</div>'+
+  '<div class="scroll">'+table(headers,cells)+'</div>'+
+  '<p>'+t('分段取最接近整点的已保存窗口，按实际秒数计算。新增占比为新哈希除以新增和忽略之和，任务转化率为去重产出除以已完成任务。恢复验证数是追加连接直接验证的数量，不能单独说明净增益。',
+  'Each segment uses the nearest saved boundaries and actual elapsed seconds. New share divides new hashes by new plus ignored. Task yield divides unique output by finished tasks. Recoveries count direct verifications from extra connections. Net gains require a control group.')+'</p>';
+ buttons('segments',[2,4,6,12].map(h=>[h,h+' h']),segmentHours,h=>{segmentHours=h;dayPanel()});
+}
+
 function render(){
  document.documentElement.lang=en?'en':'zh-CN';txt('lang',en?'中文':'EN');
  $('nav').innerHTML=['top','detail','archive'].map((k,i)=>'<a href="#'+k+'">'+[t('总览','Overview'),t('运行详情','Diagnostics'),t('历史数据','Archive')][i]+'</a>').join('');
@@ -74,7 +121,7 @@ function render(){
  [t('新 Hash 占比','New hash share'),pct(s.sample_hashes_new,s.sample_hashes_new+s.sample_hashes_ignored),fmt(s.sample_hashes_new)+t(' 个新 Hash',' new hashes'),'HASH'],
  [t('查询成功率','Query success'),pct(s.get_peers_ok,s.get_peers_ok+s.get_peers_fail),fmt(s.get_peers_ok)+t(' 次成功',' succeeded'),'PEERS'],
  [t('元数据转化率','Metadata yield'),pct(s.metadata_success,s.metadata_processed),fmt(s.metadata_success)+' / '+fmt(s.metadata_processed),'META']]);
- recovery();details();txt('history',t('历史数据','Run archive'));txt('csv',t('↓ 导出筛选结果','↓ Export results')+' CSV');
+ dayPanel();recovery();details();txt('history',t('历史数据','Run archive'));txt('csv',t('↓ 导出筛选结果','↓ Export results')+' CSV');
  $('search').placeholder=t('搜索阶段、提交或文件名','Phase, commit or filename');
  choices('filter',[['',t('全部时长','All durations')],...Object.entries(periods).filter(([k])=>RUNS.some(r=>r.duration_secs===+k))],$('filter').value,archive);
  archive();

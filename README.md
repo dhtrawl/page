@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.2](https://dhtrawl.github.io/page/#phase62-24h) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 79 次公网 DHT 实测和 14,356 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 83 次公网 DHT 实测和 14,482 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 79 real DHT runs and 14,356 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 83 real DHT runs and 14,482 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 全天完整随访恢复 50/5,454 (0.92%)，对照 0/5,454 (0.00%)。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -124,3 +124,20 @@ This retrospective has no held-out validation set. With only five day runs, perf
 先运行主线 A，再运行修订版 B。服务全程不暂停。原基准机、香港机、历史 4.3 分别标注，避免混算不同机器和时段的均速。
 
 Main A ran first, then the revised B, with crawling active throughout. The original host, Hong Kong and historical 4.3 results are labeled separately to keep different environments and dates distinct.
+
+### 全天分段 / Daily segments
+
+[6.1 全天记录 / Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) 支持按 2、4、6、12 小时分段。按最接近分界点的实测窗口取差，再除以实际秒数。末段相对首段描述单轮变化。近期五轮全天数据可逐轮对照，未校正日期和网络差异。
+
+Choose 2, 4, 6 or 12 hours. Differences between the nearest saved counters are divided by actual elapsed seconds. The final-to-first ratio describes one run. Comparisons across the five recent full days are unadjusted for network and date.
+
+### 香港机限额诊断 / Hong Kong quota diagnostic
+
+[40% CPU](https://dhtrawl.github.io/page/#pr2diag-1800) 在单独的测试服务内采集进程、服务和容器指标。运行脚本先核验二进制和 CPU 配额，复测单列。历史中断原因仍待确认。
+
+A dedicated service recorded process, service and container counters after verifying the binary and the quota. The diagnostic has a separate group. The earlier interruption remains unexplained.
+
+```sh
+cd /var/tmp/pr2diag-16ec5ef-20270101
+systemd-run --unit=dhtrawl-pr2-hk-check --property=Type=exec --property=CPUQuota=40% --property=OOMPolicy=continue --property=MemoryAccounting=yes --property=Restart=no /bin/bash "$PWD/hk-resource-check.sh" 40
+```
