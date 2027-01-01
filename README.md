@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.2](https://dhtrawl.github.io/page/#phase62-24h) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 87 次公网 DHT 实测和 14,498 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 89 次公网 DHT 实测和 14,542 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 87 real DHT runs and 14,498 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 89 real DHT runs and 14,542 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 全天完整随访恢复 50/5,454 (0.92%)，对照 0/5,454 (0.00%)。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -149,3 +149,9 @@ systemd-run --unit=dhtrawl-pr2-hk-check --property=Type=exec --property=CPUQuota
 A 使用合并 PR #2 后的主线 `11050be`。B 使用 `f591750`，增加 `--allow-ipv6 --adaptive-yield --recovery-trial` 中的后两个开关，两组都允许 IPv6。原始目录中的 `c0b7e19` 是 B 的 Git 树标识。按轮次保留恢复连接数和调度方向。120 秒内尚未到达 300 秒冷却期。
 
 A runs main `11050be` after PR #2. B uses `f591750` and enables `--adaptive-yield --recovery-trial`. Both allow IPv6. The archive directory uses B's Git tree prefix `c0b7e19`. Recovery attempts and scheduling decisions are recorded separately. The 120-second tests end before the 300-second cooldown.
+
+[660 秒同机对照 / 660-second comparison](https://dhtrawl.github.io/page/#phase67-660-r1)
+
+顺序为 B → A，展示整轮均速和约 120 秒前后的分段结果。恢复分组只记录已发生的事件，未满随访的记录不作失败处理。
+
+B ran before A. The comparison separates overall throughput from the intervals before and after the saved boundary nearest 120 seconds. Incomplete recovery follow-up does not count as failure.

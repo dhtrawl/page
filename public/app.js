@@ -347,6 +347,21 @@ function yieldPanel(el){
   '<div class="scroll">'+table(headings,cells)+'</div>'+
   '<p>'+t('来源验证按最初发现哈希的网络计数。每 15 秒重新评估权重，队列积压时提前恢复等权。120 秒短测早于恢复冷却期，不能说明长时表现。',
    'Credits follow the original discovery network. Weights update every 15 seconds and return to neutral early on queue pressure. A 120-second test ends before recovery eligibility and cannot establish long-run yield.')+'</p>';
+ if(run.duration_secs>=660){
+  const columns=t(['轮次','分界秒数','前段去重 /s','后段去重 /s','新哈希','元数据任务','恢复对照 / 处理','预算拒绝'],
+                  ['Run','Boundary (s)','Early unique /s','Later unique /s','New hashes','Metadata tasks','Control / treatment','Budget denied']);
+  const byTime=runs.map(r=>{
+   const s=r.crawl_stats;
+   const p=rows(r).reduce((x,y)=>Math.abs(x.elapsed_s-120)<=Math.abs(y.elapsed_s-120)?x:y);
+   return [r.candidate?'B':'A',fmt(p.elapsed_s,1),fmt(p.unique_torrents/p.elapsed_s,2),
+    fmt((r.unique_torrents-p.unique_torrents)/(r.actual_duration_secs-p.elapsed_s),2),
+    fmt(s.sample_hashes_new),fmt(s.metadata_processed),
+    r.candidate?fmt(s.recovery_trial_control)+' / '+fmt(s.recovery_trial_treatment):'—',fmt(s.recovery_trial_budget_denied)];
+  });
+  el.innerHTML+='<h3>'+t('前 120 秒与后续产出','First 120 seconds and subsequent yield')+'</h3><div class="scroll">'+table(columns,byTime)+'</div>'+
+   '<p>'+t('分界取最接近 120 秒的实测窗口。恢复实验在首次失败至少 300 秒后才允许入组，处理组还需通过资源检查。净增益需要入组后完整的 30 分钟随访。',
+           'The split uses the nearest saved boundary to 120 seconds. Eligibility starts at least 300 seconds after a first failure. Treatment also needs spare capacity. Net benefit requires 30 minutes of follow-up after assignment.')+'</p>';
+ }
 }
 
 function recovery(){
