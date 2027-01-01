@@ -1,0 +1,36 @@
+"""Synthetic arithmetic tests for public aggregate counters."""
+import json
+import unittest
+from pathlib import Path
+from peer_merge import exact_p, check, analyze
+
+
+class TestComparison(unittest.TestCase):
+    def test_signs(self):
+        self.assertIsNone(exact_p(0, 0))
+        self.assertEqual(exact_p(6, 0), 1/32)
+        self.assertEqual(exact_p(5, 1), 14/64)
+        self.assertEqual(exact_p(1, 5), exact_p(5, 1))
+        self.assertEqual(exact_p(20, 20), 1.0)
+
+    def test_missing_data_does_not_become_zero(self):
+        with self.assertRaises(KeyError):
+            analyze([])
+
+    def test_archive(self):
+        src = Path(__file__).resolve().parents[1] / 'public/data/runs.js'
+        runs = json.loads(src.read_text().strip().removeprefix('const RUNS=').removesuffix(';'))
+        result = analyze(runs)
+        series = [r for r in runs if r.get('phase_tag') == 'phase64hk']
+        self.assertEqual(len(series), 4)
+        for r in series:
+            check(r)
+            a = r['pair_analysis']
+            for k in ('exact_p', 'paired_pp', 'relative_percent'):
+                self.assertEqual(result[k], a[k])
+            for k in ('tcp','verified','pairs','treatment_only','control_only'):
+                self.assertEqual(result['counts'][k], a[k])
+        trial = next(r for r in series if r['peer_merge_trial'])
+        trial['crawl_stats']['merge_fresh'] += 1
+        with self.assertRaises(ValueError):
+            check(trial)

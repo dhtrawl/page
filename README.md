@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 57 次公网 DHT 实测和 12,570 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 61 次公网 DHT 实测和 12,586 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 57 real DHT runs and 12,570 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 61 real DHT runs and 12,586 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -50,3 +50,16 @@ node scripts/check.js
 原测试机四轮加速验证使用 10 秒冷却、20 和 40 秒复查、60 秒随访。前两轮使用默认队列，后两轮将节点队列容量降到 2。每种配置单独排名。短测仅用于验证复查流程。
 
 Four accelerated checks on the original host used a 10 s cooldown, 20 and 40 s checks and 60 s follow-up. The first pair used the default frontier. The second pair limited it to two entries. Each profile has its own ranking. These checks only validate the recovery workflow.
+
+## Phase 6.4 · HK ABBA
+
+[配对恢复与整机比较 / Paired recovery and host rates](https://dhtrawl.github.io/page/#phase64hk-120-r2) · [模型和证明](https://dhtrawl.github.io/dhtrawl-core/peer-merge.html) · [Analysis and proof](https://dhtrawl.github.io/dhtrawl-core/peer-merge.en.html)
+
+同一二进制按 A、B、B、A 顺序串行运行。A 关闭合并，B 只在首批候选全部失败、仍有尝试预算且存在新 Peer 时随机补试。30 秒内完整配对、直接校验和整机产出分开统计。这批数据独立于加速短测。四轮一起合并以保留预先确定的对比顺序。
+
+One binary runs sequentially in A, B, B, A order. A disables merging. B randomizes a single fresh endpoint after primary failure when the attempt budget allows. Complete 30 s pairs, direct verifications and host output are reported separately. This group is independent of accelerated checks. Merge all four runs together to preserve the planned comparison.
+
+```sh
+python3 -B scripts/peer_merge.py
+python3 -B -m unittest discover -s scripts -p test_peer_merge.py
+```

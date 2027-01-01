@@ -34,16 +34,21 @@ def export(path):
         if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
             return
         folder = os.path.basename(os.path.dirname(path))
-        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk)-[a-f0-9]{7,40}-[0-9]{8}',folder)
         if not match:
             raise ValueError('Unrecognized trial folder')
         tag = match[1].replace('-','')
         run = os.path.basename(path).removesuffix('.summary.json')
-        if not re.fullmatch(r'120-r[1-4]' if tag=='phase63hk' else r'[0-9]+h?(?:-r[12])?',run):
+        if not re.fullmatch(r'120-r[1-4]' if tag in ('phase63hk','phase64hk') else r'[0-9]+h?(?:-r[12])?',run):
             raise ValueError('Unrecognized run')
         r['file'] = folder + '_' + run + '.summary.json'
         r['phase_tag'] = tag
         r['run'] = run
+        if tag=='phase64hk':
+            if (d.get('peer_merge_trial') != (run in ('120-r2','120-r3'))
+                    or d['scaling_factor'] != 10 or d['duration_secs'] != 120
+                    or d['recovery_trial'] or d['duplicate_torrents']):
+                raise ValueError('Unexpected ABBA variant')
         if tag.startswith('phase63'):
             if not d.get('scheduled_recovery_trial') or (tag == 'phase63hk') != ('smoke_timing_secs' in d):
                 raise ValueError('Incorrect test profile')
@@ -63,9 +68,11 @@ def export(path):
         r['samples'] = []
         with open(path.removesuffix('.summary.json')+'.jsonl') as f:
             for w in map(json.loads,f):
-                if tag=='phase63hk' and w['record_type']=='header':
+                if tag in ('phase63hk','phase64hk') and w['record_type']=='header':
                     r['frontier_queue_cap']=w['config']['frontier_queue_cap']
-                    if (r['frontier_queue_cap']==2) != (run in ('120-r3','120-r4')):
+                    if tag=='phase64hk' and r['frontier_queue_cap']!=4096:
+                        raise ValueError('Unexpected ABBA queue size')
+                    if tag=='phase63hk' and (r['frontier_queue_cap']==2) != (run in ('120-r3','120-r4')):
                         raise ValueError('Unexpected queue profile')
                 if w['record_type'] in ('window','final'):
                     r['samples'].append({**sample(w),**numeric(w),**numeric(w['crawl_stats']),**rounds(w['crawl_stats'])})

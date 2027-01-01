@@ -52,3 +52,20 @@ if(trial){
 }
 const css=fs.readFileSync('public/style.css','utf8');
 assert.ok(css.includes(':root{')&&css.includes('#recovery{')&&!css.includes('function render()'));
+const abba = runs.filter(r=>r.phase_tag==='phase64hk').sort((a,b)=>a.id.localeCompare(b.id));
+if(abba.length){
+ assert.equal(abba.length,4);
+ assert.equal(abba.map(r=>r.peer_merge_trial?'B':'A').join(''),'ABBA');
+ const b=abba.slice(1,3);
+ for(const r of abba){
+  assert.equal(r.frontier_queue_cap,4096);
+  for(const key of ['pairs','treatment_only','control_only','tcp','verified']){
+   assert.equal(r.pair_analysis[key],b.reduce((n,x)=>n+x.crawl_stats['merge_'+key],0));
+  }
+  if(r.peer_merge_trial){
+   for(const [k,v] of Object.entries(r.crawl_stats).filter(([k])=>k.startsWith('merge_'))){
+    assert.equal(r.points.at(-1)[r.fields.indexOf(k)],v);
+   }
+  }
+ }
+}
