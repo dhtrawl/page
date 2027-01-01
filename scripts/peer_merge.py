@@ -1,6 +1,5 @@
 """Reproduce the Phase 6.4 same-host comparison from sanitized numeric counters."""
 from fractions import Fraction
-from math import comb
 import json
 from pathlib import Path
 
@@ -10,8 +9,21 @@ def exact_p(b, c):
     n = b + c
     if not n:
         return None
-    tail = sum(comb(n, i) for i in range(min(b, c) + 1))
+    term = tail = 1
+    for i in range(1, min(b, c) + 1):
+        term = term * (n - i + 1) // i
+        tail += term
     return min(1.0, float(Fraction(2 * tail, 1 << n)))
+
+
+def summary(group):
+    duration = sum(r['actual_duration_secs'] for r in group)
+    unique = sum(r['unique_torrents'] for r in group)
+    cpu = sum(r['cpu_percent_approx'] * r['actual_duration_secs'] for r in group) / 100
+    return dict(unique=unique, seconds=duration, rate=unique/duration, cpu=cpu*100/duration,
+                per_cpu_second=unique/cpu, peak_rss=max(r['peak_rss_mib'] for r in group),
+                udp_errors=sum(r['udp_rcvbuf_errors_delta'] for r in group),
+                drops=sum(r['crawl_stats']['hash_queue_dropped'] for r in group))
 
 
 def check(run):
@@ -52,15 +64,6 @@ def analyze(rows):
                 or r['duplicate_torrents']):
             raise ValueError('Run settings changed')
         check(r)
-
-    def summary(group):
-        duration = sum(r['actual_duration_secs'] for r in group)
-        unique = sum(r['unique_torrents'] for r in group)
-        cpu = sum(r['cpu_percent_approx'] * r['actual_duration_secs'] for r in group) / 100
-        return dict(unique=unique, seconds=duration, rate=unique/duration, cpu=cpu*100/duration,
-                    per_cpu_second=unique/cpu, peak_rss=max(r['peak_rss_mib'] for r in group),
-                    udp_errors=sum(r['udp_rcvbuf_errors_delta'] for r in group),
-                    drops=sum(r['crawl_stats']['hash_queue_dropped'] for r in group))
 
     baseline, test = summary(runs[::3]), summary(runs[1:3])
     counts = {k[6:]: sum(r['crawl_stats'][k] for r in runs[1:3])

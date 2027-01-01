@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',86400:'24 h'};
-const category=r=>r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const category=r=>r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -42,7 +42,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -59,6 +59,9 @@ function render(){
  const metrics=[['interval_torrents_per_sec',t('吞吐量','Throughput')+' /s'],['total_torrents',t('累计产出','Cumulative')],['rss_mib','RSS · MiB'],['cpu_percent_approx','CPU · %'],['ktable_nodes','KTable · Nodes'],['ktable_hashes','KTable · Hashes'],['metadata_processed',t('累计处理','Metadata processed')],['metadata_retry_success',t('累计重试成功','Retry successes')]];
  metrics.push(['recovery_blocked',t('失败后被拦截','Blocked after failure')],['recovery_trial_lookups',t('额外查询','Trial lookups')],['recovery_trial_verified',t('额外恢复成功','Verified recoveries')],['recovery_trial_treatment_followed',t('实验组完成随访','Treatment followed')]);
  metrics.push(['merge_live_replies',t('活跃任务重复回复','Live replies')],['merge_fresh',t('失败后有新 Peer','Fresh on failure')],['merge_tcp',t('补试 TCP','Extra TCP')],['merge_verified',t('补试校验成功','Verified rescues')]);
+ metrics.push(['adaptive_pairs',t('完整配对','Complete pairs')],['adaptive_treatment_tcp',t('实验 TCP','Scored TCP')],['adaptive_control_tcp',t('原排序 TCP','Original TCP')],
+  ['adaptive_reordered',t('重排次数','Reordered picks')],['adaptive_history_hits',t('已选 Peer 有历史','Picks with history')],['adaptive_tail_promoted',t('列表尾部入选','Tail picks')],
+  ['adaptive_reply_promoted',t('后续回复入选','Late picks')],['adaptive_prefer_v4',t('偏向 IPv4','Updates favoring IPv4')],['adaptive_prefer_v6',t('偏向 IPv6','Updates favoring IPv6')]);
  const available=metrics.filter(([k])=>run.fields.includes(k)||(k==='cpu_percent_approx'&&run.fields.includes('cpu')));
  if(!available.some(([k])=>k===metric))metric=available[0][0];
  choices('metric',available,metric,k=>{metric=k;plot()});
@@ -77,6 +80,42 @@ function render(){
  archive();
  txt('foot',t('数据来自公网 DHT 的独立爬虫测试，未计入模拟实验。各轮网络条件不同，同档按全程去重均速排序。曲线使用各窗口原始产出，窗口峰值取自已保存的 CPU 样本。缺失值用 — 表示。下载文件仅含汇总与数值时序。','Public DHT crawl runs only. Simulations excluded. Network conditions vary. Rankings use unique throughput over the full run. Curves show reported intervals. CPU peaks use saved windows. A dash indicates missing data. Downloads contain aggregate diagnostics and numeric samples.'));
 }
+function adaptivePanel(el){
+ const a=run.adaptive_analysis,s=run.crawl_stats;
+ const label=run.adaptive_peer_trial?t('B · 任务内随机分组','B · Randomized jobs'):t('A · 关闭自适应','A · Adaptive mode disabled');
+ const mark=x=>x==null?'—':(x>0?'+':'')+fmt(x,2);
+ const box=(title,value,note)=>'<div><span>'+title+'</span><strong>'+value+'</strong><small>'+note+'</small></div>';
+ const ratio=(x,y)=>fmt(x)+' / '+fmt(y);
+ const p=a.exact_p!=null&&a.exact_p<.0001?'&lt; 0.0001':fmt(a.exact_p,4);
+ el.hidden=false;
+ let html='<div class="row"><h2>'+t('同样的连接上限，哪种排序更有效？','Which ranking works better under the same cap?')+'</h2><small>'+label+'</small></div>';
+ html+='<p>'+t('同机四轮，每轮 120 秒。两轮 B 共用自适应双栈调度，按查询节点地址族配对，随机决定哪个任务按预测分数选 Peer。只统计双方都观察满 20 秒的首次任务。','Four 120 s runs on one host. In both B runs the scheduler adapts to source yield. Within each lookup family one job per pair uses predicted scores at random. Paired outcomes require 20 s of follow-up on both first jobs.')+'</p>';
+ html+='<div class="arms">'+box(t('配对成功率差','Paired difference'),mark(a.paired_pp)+' pp',fmt(a.pairs)+t(' 个完整配对 · 双侧 p ',' complete pairs · Two-sided p ')+p)+
+ box(t('实验排序 / 原排序','Scored / original'),pct(a.treatment_paired_success,a.pairs)+' / '+pct(a.control_paired_success,a.pairs),ratio(a.treatment_paired_success,a.control_paired_success)+t(' 次成功',' successes'))+
+ box(t('整机去重均速变化','Host rate change'),mark(a.relative_percent)+'%',fmt(a.baseline,2)+' → '+fmt(a.test,2)+' /s')+'</div>';
+ const denom=Math.max(1,a.treatment_only,a.control_only);
+ html+='<div class="pair-bars">'+[[t('仅实验组成功','Treatment only'),a.treatment_only],[t('仅对照组成功','Control only'),a.control_only]].map(([k,v])=>
+  '<div><span>'+k+'</span><div><i style="width:'+100*v/denom+'%"></i></div><b>'+fmt(v)+'</b></div>').join('')+'</div>';
+ if(a.margin_pp!=null)html+='<p>'+t('配对差的近似 95% 区间（假设配对之间独立）','Approximate 95% interval assuming independent pairs')+' · '+mark(a.paired_pp-a.margin_pp)+' … '+mark(a.paired_pp+a.margin_pp)+' pp</p>';
+ html+='<p>'+t('同机均速受时段和网络影响。配对差只衡量共享调度下的排序与替换，无法单独归因于双栈调度。','Host rates vary with network conditions. Pairs compare ranking and replacement under a shared scheduler. The scheduler’s separate effect remains unknown.')+'</p>';
+ const labels=t(['轮次','去重 /s','CPU','峰值 MiB','IPv6 采样占比','实验 TCP / 上限','对照 TCP / 上限','完整配对','差值 pp'],['Run','Unique /s','CPU','Peak MiB','IPv6 sample share','Scored TCP / cap','Original TCP / cap','Pairs','Delta pp']);
+ html+='<div class="scroll">'+table(labels,group().slice().sort((x,y)=>x.id.localeCompare(y.id)).map(r=>{
+   const v=r.crawl_stats;
+   return [(run===r?'● ':'')+'R'+r.run.slice(-1)+' · '+(r.adaptive_peer_trial?'B':'A'),fmt(rate(r),2),fmt(r.cpu_percent_approx,1)+'%',fmt(r.peak_rss_mib,1),pct(v.v6_sample_dispatched,v.sample_dispatched_total),ratio(v.adaptive_treatment_tcp,v.adaptive_treatment_budget),ratio(v.adaptive_control_tcp,v.adaptive_control_budget),fmt(v.adaptive_pairs),mark(v.adaptive_pairs?100*(v.adaptive_treatment_only-v.adaptive_control_only)/v.adaptive_pairs:null)];
+ }))+'</div>';
+ if(run.adaptive_peer_trial){
+  const items=[[t('已选 Peer 有历史','Picks with history'),fmt(s.adaptive_history_hits)],[t('重排次数','Reordered picks'),fmt(s.adaptive_reordered)],
+    [t('原列表尾部 · 胜出 / 入选','Tail · wins / picks'),ratio(s.adaptive_tail_won,s.adaptive_tail_promoted)],
+    [t('后续回复 · 胜出 / 入选','Late replies · wins / picks'),ratio(s.adaptive_reply_won,s.adaptive_reply_promoted)],
+    [t('倾向 IPv4 / IPv6 次数','Updates favoring v4 / v6'),ratio(s.adaptive_prefer_v4,s.adaptive_prefer_v6)],
+    [t('IPv4 胜出 / 有反馈','IPv4 wins / labels'),ratio(s.adaptive_v4_wins,s.adaptive_v4_labels)],
+    [t('IPv6 胜出 / 有反馈','IPv6 wins / labels'),ratio(s.adaptive_v6_wins,s.adaptive_v6_labels)]];
+  html+='<p>'+t('当前轮次含随访未满的调度。胜出表示该 Peer 提供了校验通过的元数据，原计划也可能成功。','Selected run, including jobs with short follow-up. Winning peers supplied verified metadata. An original candidate might also have succeeded.')+'</p><div class="signals">'+items.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div>';
+ }
+ html+='<p><a href="https://dhtrawl.github.io/dhtrawl-core/adaptive-peers'+(en?'.en':'')+'.html">'+t('模型、证明和实测边界 ↗','Model, proof and limits ↗')+'</a></p>';
+ el.innerHTML=html;
+}
+
 function mergePanel(el){
  const a=run.pair_analysis, s=run.crawl_stats;
  const label=run.peer_merge_trial?t('B · 同时段随机分组','B · Randomized within run'):t('A · 关闭合并','A · Merge disabled');
@@ -109,6 +148,7 @@ function mergePanel(el){
 
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(run.adaptive_analysis)return adaptivePanel(el);
  if(run.pair_analysis)return mergePanel(el);
  el.hidden=s.recovery_first_failed==null;
  if(el.hidden)return;

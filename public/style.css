@@ -92,4 +92,4 @@ code{color:#bed5df}
 .pair-bars b{text-align:right;font-variant-numeric:tabular-nums}
 #recovery a{color:var(--mint)}
 #periods{max-width:100%;overflow-x:auto}
-@media(max-width:620px){.pair-bars>div{grid-template-columns:110px minmax(0,1fr) 28px;gap:6px;font-size:12px}}
+@media(max-width:620px){.pair-bars>div{grid-template-columns:110px minmax(0,1fr) 42px;gap:6px;font-size:12px}}

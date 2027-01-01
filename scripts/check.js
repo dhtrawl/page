@@ -69,3 +69,21 @@ if(abba.length){
   }
  }
 }
+
+const adaptive = runs.filter(r=>r.phase_tag==='phase65hk').sort((a,b)=>a.id.localeCompare(b.id));
+if(adaptive.length){
+ assert.equal(adaptive.length,4);
+ assert.equal(adaptive.map(r=>r.adaptive_peer_trial?'B':'A').join(''),'ABBA');
+ const b=adaptive.slice(1,3);
+ for(const r of adaptive){
+  assert.equal(r.frontier_queue_cap,4096);
+  for(const key of ['pairs','treatment_only','control_only','treatment_tcp','control_tcp','tail_won','reply_won']){
+   assert.equal(r.adaptive_analysis[key],b.reduce((n,x)=>n+x.crawl_stats['adaptive_'+key],0));
+  }
+  if(r.adaptive_peer_trial){
+   for(const [k,v] of Object.entries(r.crawl_stats).filter(([k])=>k.startsWith('adaptive_'))){
+    assert.equal(r.points.at(-1)[r.fields.indexOf(k)],v);
+   }
+  }
+ }
+}

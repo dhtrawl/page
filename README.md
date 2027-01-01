@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 61 次公网 DHT 实测和 12,586 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 65 次公网 DHT 实测和 12,602 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 61 real DHT runs and 12,586 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 65 real DHT runs and 12,602 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -62,4 +62,17 @@ One binary runs sequentially in A, B, B, A order. A disables merging. B randomiz
 ```sh
 python3 -B scripts/peer_merge.py
 python3 -B -m unittest discover -s scripts -p test_peer_merge.py
+```
+
+## Phase 6.5 · HK ABBA
+
+[配对成功率与双栈调度 / Outcomes and dual-stack scheduling](https://dhtrawl.github.io/page/#phase65hk-120-r2) · [推导和边界](https://dhtrawl.github.io/dhtrawl-core/adaptive-peers.html) · [Proof and limits](https://dhtrawl.github.io/dhtrawl-core/adaptive-peers.en.html)
+
+A 使用默认策略。两轮 B 按来源产出调整双栈调度，任务按查询节点地址族配对，随机对其中一个任务启用在线排序和候选替换。双方随访满 20 秒才计入成功率差。TCP 和替换计数覆盖全部入组任务。
+
+A uses the default policy. Both B runs adapt scheduling to source yield. Within each lookup family one job per pair is randomized to online scoring and candidate replacement. Both jobs need 20 seconds of follow-up for the paired comparison. TCP and replacement counts include all enrolled jobs.
+
+```sh
+python3 -B scripts/adaptive_peers.py
+python3 -B -m unittest discover -s scripts -p 'test*.py'
 ```
