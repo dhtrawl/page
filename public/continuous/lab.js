@@ -41,3 +41,21 @@ async function render() {
   if (ids.length) await selectRun(ids.includes(location.hash.slice(1))?location.hash.slice(1):ids[0]);
 }
 render().catch(showError);
+
+async function showExperiment() {
+  const [plan, archive] = await Promise.all([loadJson('config.json'), loadJson('phase69.json')]);
+  if (plan.experiment !== archive.experiment) throw new Error('实验配置与归档不匹配');
+  const observed = [];
+  for (const id of plan.runs) {
+    const stage = archive.runs[id];
+    const row = byId('experiment').insertRow();
+    const state = stage.sha256 ? '已校验' : stage.complete ? '已结束，待归档' : stage.start ? '已记录开始' : '待观测';
+    if (stage.complete || stage.start) observed.push(stage.complete || stage.start);
+    for (const value of [id, state, stage.summary?.unique_torrents?.toLocaleString() ?? '—',
+      stage.summary?.unique_torrents_per_sec?.toFixed(2) ?? '—', stage.windows?.length ?? '—']) {
+      row.insertCell().textContent = value;
+    }
+  }
+  byId('experimentStatus').textContent = observed.length ? '最近远端事件 ' + observed.sort().at(-1) : '等待首条远端记录';
+}
+showExperiment().catch(error => { byId('experimentStatus').textContent = '加载失败 · ' + error.message; });

@@ -185,3 +185,17 @@ for(const r of runs.filter(r=>r.phase_tag==='phase69')){
   assert.ok(b.marginal_verified<=b.marginal_new);
  }
 }
+
+const plan69 = require('../public/continuous/config.json');
+const archive69 = require('../public/continuous/phase69.json');
+assert.equal(plan69.experiment, archive69.experiment);
+assert.deepEqual(Object.keys(archive69.runs).sort(), [...plan69.runs].sort());
+for (const [id, stage] of Object.entries(archive69.runs)) {
+  if (!stage.sha256) { assert.ok(!stage.summary && !stage.windows); continue; }
+  assert.ok(Date.parse(stage.start) <= Date.parse(stage.complete));
+  assert.deepEqual(Object.keys(stage.sha256).sort(), ['.err','.jsonl','.summary.json'].map(ext=>id+ext));
+  assert.ok(Object.values(stage.sha256).every(hash=>/^[a-f0-9]{64}$/.test(hash)));
+  assert.equal(stage.windows.at(-1).unique_torrents,stage.summary.unique_torrents);
+  assert.equal(stage.blocks.reduce((sum,b)=>sum+b.unique_at_delivery,0),stage.summary.unique_torrents);
+  assert.ok(stage.windows.at(-1).elapsed_s >= parseInt(id,10));
+}
