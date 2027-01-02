@@ -5,7 +5,7 @@
 <section><h2>Phase 6.9 · 重访预算试验</h2>
 <p>状态取自最近拉回的远端日志。完整轮次可下载逐窗口指标、计数器和三份原始文件的 SHA-256。</p>
 <div class="scroll"><table><thead><tr><th>轮次</th><th>最近记录</th><th>去重总数</th><th>去重/s</th><th>实测窗口（含终点）</th></tr></thead><tbody id="experiment"></tbody></table></div>
-<p id="experimentStatus" aria-live="polite"></p><p><a href="phase69.json">下载已校验指标</a> · <a href="config.json">查看实验配置</a></p></section>
+<p id="experimentStatus" aria-live="polite"></p><p><a id="phaseDownload">下载已校验指标</a> · <a href="config.json">查看实验配置</a></p></section>
 <h2>持续对照试验 / Runs</h2><p id="state" aria-live="polite">载入中…</p>
 <div class="scroll"><table><thead><tr><th>开始 UTC</th><th>配置</th><th>阶段</th><th>提交</th><th>时长</th><th>状态</th><th>去重/s</th></tr></thead><tbody id="runs"></tbody></table></div>
 <section id="detail" hidden><h2 id="name"></h2><p><a id="download">聚合数据 / JSON</a></p><div class="canvas"><canvas id="curve"></canvas></div><p id="hours"></p></section></main></html>

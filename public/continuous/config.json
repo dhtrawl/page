@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "gzip_above_bytes": 262144,
   "experiment": "phase69-256d83a-20270102",
   "report_interval_seconds": 30,
   "runs": ["120-r1", "120-r2", "660", "1800", "21600"]

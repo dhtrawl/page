@@ -42,8 +42,25 @@ async function render() {
 }
 render().catch(showError);
 
+async function readExperimentArchive() {
+  const manifest = await loadJson('phase69-file.json');
+  if (!['phase69.json','phase69.json.gz'].includes(manifest.file)) throw new Error('归档文件名无效');
+  const file = await fetch(manifest.file, {cache:'no-cache'});
+  if (!file.ok) throw new Error(String(file.status));
+  const blob = await file.blob();
+  const magic = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  const body = magic[0] === 31 && magic[1] === 139
+    ? blob.stream().pipeThrough(new DecompressionStream('gzip')) : blob.stream();
+  const bytes = await new Response(body).arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const hash = Array.from(digest, b=>b.toString(16).padStart(2,'0')).join('');
+  if (bytes.byteLength !== manifest.bytes || hash !== manifest.sha256) throw new Error('指标文件校验失败');
+  byId('phaseDownload').href = manifest.file;
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
 async function showExperiment() {
-  const [plan, archive] = await Promise.all([loadJson('config.json'), loadJson('phase69.json')]);
+  const [plan, archive] = await Promise.all([loadJson('config.json'), readExperimentArchive()]);
   if (plan.experiment !== archive.experiment) throw new Error('实验配置与归档不匹配');
   const observed = [];
   for (const id of plan.runs) {

@@ -187,7 +187,17 @@ for(const r of runs.filter(r=>r.phase_tag==='phase69')){
 }
 
 const plan69 = require('../public/continuous/config.json');
-const archive69 = require('../public/continuous/phase69.json');
+const plain69 = 'public/continuous/phase69.json';
+const gzip69 = plain69 + '.gz';
+assert.notEqual(fs.existsSync(plain69), fs.existsSync(gzip69));
+const bytes69 = fs.existsSync(plain69) ? fs.readFileSync(plain69)
+  : require('node:zlib').gunzipSync(fs.readFileSync(gzip69));
+assert.equal(bytes69.length > plan69.gzip_above_bytes, fs.existsSync(gzip69));
+const manifest69 = require('../public/continuous/phase69-file.json');
+assert.equal(manifest69.file, fs.existsSync(plain69) ? 'phase69.json' : 'phase69.json.gz');
+assert.equal(manifest69.bytes, bytes69.length);
+assert.equal(manifest69.sha256, require('node:crypto').createHash('sha256').update(bytes69).digest('hex'));
+const archive69 = JSON.parse(bytes69);
 assert.equal(plan69.experiment, archive69.experiment);
 assert.deepEqual(Object.keys(archive69.runs).sort(), [...plan69.runs].sort());
 for (const [id, stage] of Object.entries(archive69.runs)) {
