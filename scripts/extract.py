@@ -34,7 +34,7 @@ def export(path):
         if d.get('stop_reason') != 'duration_elapsed' or d['actual_duration_secs'] < d['duration_secs']:
             return
         folder = os.path.basename(os.path.dirname(path))
-        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk|phase66hk|phase67|phase68|pr2hk|pr2main|pr2diag)-[a-f0-9]{7,40}-[0-9]{8}',folder)
+        match = re.fullmatch(r'(phase6|phase6-detail|phase61|phase62|phase63|phase63hk|phase64hk|phase65hk|phase66hk|phase67|phase68|phase69|pr2hk|pr2main|pr2diag)-[a-f0-9]{7,40}-[0-9]{8}',folder)
         if not match:
             raise ValueError('Unrecognized trial folder')
         tag = match[1].replace('-','')
@@ -69,7 +69,7 @@ def export(path):
                     or not d['allow_ipv6'] or d['get_peers_timeout_ms']!=2000 or d['duplicate_torrents']
                     or any(bool(d.get(k))!=r['candidate'] for k in ('adaptive_yield','observe_recovery','recovery_trial'))):
                 raise ValueError('Unexpected Phase 6.7 variant')
-        if tag=='phase68':
+        if tag in ('phase68','phase69'):
             blocks=d['novelty_blocks']
             if sum(b['unique_at_delivery'] for b in blocks)!=d['unique_torrents']:
                 raise ValueError('Invalid novelty block totals')
@@ -77,6 +77,16 @@ def export(path):
                 raise ValueError('Expected paired randomized assignments')
             r['novelty_blocks']=[dict(candidate=b['candidate'],unique_at_delivery=b['unique_at_delivery'],
                 fresh=numeric(b['fresh']),revisit=numeric(b['revisit'])) for b in blocks]
+        if tag=='phase69':
+            if not d.get('revisit_budget_trial') or d['scaling_factor'] != 10 or not d['allow_ipv6']:
+                raise ValueError('Unexpected revisit budget configuration')
+            fields = ('marginal_dispatched','marginal_new','marginal_rpc_micros','marginal_verified','marginal_tracking_evictions')
+            for index,(block,source) in enumerate(zip(r['novelty_blocks'],blocks)):
+                for key in fields:
+                    value=source[key]
+                    if type(value)!=int or value<0 or (index<60 and value):
+                        raise ValueError('Invalid marginal-slot observation')
+                    block[key]=value
         if tag=='phase66hk':
             if (run not in ('120-r1','120-r2','660','1800') or int(run.split('-')[0])!=d['duration_secs']
                     or d['scaling_factor'] != 10 or d['duplicate_torrents'] or d['recovery_trial']

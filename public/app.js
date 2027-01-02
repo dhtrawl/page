@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), txt=(id,value)=>$(id).textContent=value;
 const periods={120:'120 s',660:'11 min',1800:'30 min',14400:'4 h',18000:'5 h',21600:'6 h',86400:'24 h'};
-const category=r=>r.phase_tag==='phase68'?'novelty'+r.duration_secs:r.phase_tag==='phase67'?'yield'+r.duration_secs:r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
+const category=r=>r.phase_tag==='phase69'?'budget'+r.duration_secs:r.phase_tag==='phase68'?'novelty'+r.duration_secs:r.phase_tag==='phase67'?'yield'+r.duration_secs:r.phase_tag==='pr2main'?'pr2bench':r.phase_tag==='pr2diag'?'limit40':r.phase_tag==='pr2hk'?'pr2_'+r.duration_secs:r.phase_tag==='phase66hk'?'switch'+r.duration_secs:r.phase_tag==='phase65hk'?'adaptive':r.phase_tag==='phase64hk'?'merge':r.smoke_timing_secs?(r.frontier_queue_cap===2?'hk2':'hk'):String(r.duration_secs);
 const rate=r=>r.unique_torrents_per_sec;
 const latest=RUNS.filter(r=>r.phase_tag).sort((a,b)=>b.modified_utc.localeCompare(a.modified_utc))[0];
 const fmt=(x,n=0)=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n});
@@ -89,7 +89,7 @@ function render(){
  }
  txt('title',t('DHT 爬虫性能档案','DHT crawler benchmarks'));
  txt('sub','1 vCPU   /   512 MiB   /   Debian   ·   '+RUNS.length+t(' 次实测',' runs')+'   ·   '+fmt(RUNS.reduce((n,r)=>n+r.points.length,0))+t(' 个采样窗口',' windows'));
- const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%',novelty120:'Bench 6.8 · 120s',novelty660:'Bench 6.8 · 660s',novelty1800:'Bench 6.8 · 30min',novelty21600:'Bench 6.8 · 6h',yield120:'Bench 6.7 · 120s',yield660:'Bench 6.7 · 660s',yield1800:'Bench 6.7 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
+ const groups=Object.entries({...periods,hk:t('HK 短测','HK smoke'),hk2:t('HK 低负载','HK low load'),merge:'HK 6.4',adaptive:'HK 6.5',switch120:'HK 6.6 · 120s',switch660:'HK 6.6 · 660s',switch1800:'HK 6.6 · 30min',pr2_120:'HK PR #2 · 120s',pr2_660:'HK PR #2 · 660s',pr2_1800:'HK PR #2 · 30min',pr2bench:'Bench PR #2 · 30min',limit40:'HK CPU 40%',budget120:'Bench 6.9 · 120s',budget660:'Bench 6.9 · 660s',budget1800:'Bench 6.9 · 30min',budget21600:'Bench 6.9 · 6h',novelty120:'Bench 6.8 · 120s',novelty660:'Bench 6.8 · 660s',novelty1800:'Bench 6.8 · 30min',novelty21600:'Bench 6.8 · 6h',yield120:'Bench 6.7 · 120s',yield660:'Bench 6.7 · 660s',yield1800:'Bench 6.7 · 30min'}).filter(([k])=>RUNS.some(r=>category(r)===k));
  buttons('periods',groups,category(run),k=>select(RUNS.find(r=>category(r)===k)));
  choices('trial',group().map(r=>[r.id,r.label]),run.id,k=>select(RUNS.find(r=>r.id===k)));
  txt('download','↓  '+t('运行数据','Run')+' JSON');
@@ -366,6 +366,17 @@ function yieldPanel(el){
 
 function recovery(){
  const s=run.crawl_stats, el=$('recovery');
+ if(run.phase_tag==='phase69'){
+  el.hidden=false;
+  const blocks=run.novelty_blocks;
+  const body=[false,true].map(candidate=>{
+   const active=blocks.slice(60,Math.floor(run.duration_secs/60)*2).filter(b=>b.candidate===candidate);
+   const sum=k=>active.reduce((n,b)=>n+b[k],0);
+   return [candidate?t('多一个重访名额','One extra revisit'):t('主线','Main'),fmt(active.length),fmt(sum('marginal_dispatched')),fmt(sum('marginal_new')),fmt(sum('marginal_rpc_micros')/1e6,2),fmt(sum('marginal_verified')),fmt(sum('marginal_tracking_evictions')),active.length?fmt(sum('unique_at_delivery')/(30*active.length),2):'—'];
+  });
+  el.innerHTML='<h2>'+t('到期重访的额外名额','Extra slot for due revisits')+'</h2><p>'+t('前 30 分钟使用主线策略。表内只计此后完整窗口对。来源记录被替换会使可归因验证数偏低。','Main policy for the first 30 minutes. Only subsequent complete pairs are shown. Attribution evictions can reduce credited verifications.')+'</p><div class="scroll">'+table(t(['策略','窗口','标记请求','新哈希','RPC 秒','归因验证','归因记录替换','交付 /s'],['Policy','Blocks','Marked requests','New hashes','RPC s','Attributed verifications','Attribution evictions','Delivered /s']),body)+'</div>';
+  return;
+ }
  if(run.novelty_blocks){
   el.hidden=false;
   const headings=t(['秒','策略','首次调度新哈希 / RPC秒','重访新哈希 / RPC秒','交付去重数'],['Seconds','Policy','Fresh new / RPC s','Revisit new / RPC s','Unique delivered']);

@@ -2,9 +2,9 @@
 
 [GitHub Pages](https://dhtrawl.github.io/page/) · [Phase 6.2](https://dhtrawl.github.io/page/#phase62-24h) · [Phase 6.1](https://dhtrawl.github.io/page/#phase61-24h) · [数据来源 / Sources](https://github.com/dhtrawl/dhtrawl-core/blob/main/docs/benchmark.md)
 
-下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 94 次公网 DHT 实测和 15,338 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
+下载根目录的 [index.html](https://github.com/dhtrawl/page/raw/refs/heads/main/index.html) 即可离线浏览。归档收录 96 次公网 DHT 实测和 15,346 个窗口，保留原来的 39 次实测。筛选结果可导出 CSV，单次运行可导出包含时序和恢复分组的 JSON。仅发布聚合指标，不收录 Peer 地址、Hash、资源名称或原始网络响应。
 
-Download the root index.html for offline viewing. The archive holds 94 real DHT runs and 15,338 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
+Download the root index.html for offline viewing. The archive holds 96 real DHT runs and 15,346 windows, including the original 39 runs. Export filtered summaries as CSV or one run with time series and trial strata as JSON. Only aggregates are published. Peer addresses, hashes, resource names and raw responses are excluded.
 
 Phase 6.1 在去重时对符合条件的未试 Peer 做随机对照。24 小时内，完成 30 分钟随访的实验组恢复 61/957，对照组 0/963。共 913 次额外 TCP 尝试，校验成功 63 次。Phase 6.2 全天完整随访恢复 50/5,454 (0.92%)，对照 0/5,454 (0.00%)。Phase 6.2 在更早的采样去重时分组，入组条件不同，需分开计算组间差异。短测不足 30 分钟随访时，恢复率显示为横线。
 
@@ -163,3 +163,11 @@ B ran before A. The comparison separates overall throughput from the intervals b
 The selected 15-minute delivery rule lost 0.48 unique deliveries/s against fixed main in the final two hours. Replay uses the historical queue and delivery times. Among admitted requests, fresh versus revisit new hashes per RPC second went from 11.83 versus 7.89 in hour one to 0.84 versus 1.43 in hour six. The previous five-minute winner predicted 16 of 24 late windows correctly. Always predicting revisit scored 19 of 24. The marginal return of adding a revisit is unknown.
 
 已获准发出的重访请求在末小时的每 RPC 秒新增收益较高。前五分钟的优势方向仅预测对末段 24 个窗口中的 16 个，固定预测重访占优则为 19 个。增加一份重访预算的边际产出仍需受控试验。
+
+### Phase 6.9 · 到期重访预算 / Due revisit budget
+
+[运行数据 / Run data](https://dhtrawl.github.io/page/#phase69-120-r2)
+
+前 30 分钟使用主线策略。之后随机安排相邻的 30 秒对照窗口。常规重访配额用尽、有重访到期并且新节点队列非空时，实验组可把批次中的一个位置给重访。对照组标记原本选出的新节点。两组保留主线首次调度评分。比较标记请求的 RPC 秒、新哈希、按发现窗口归因的首次验证，以及全体请求的去重交付。只有已占用全部常规重访名额的批次才可能受影响。
+
+Both arms retain main scoring. After 30 minutes, adjacent randomized 30-second blocks compare one additional due revisit with the ordinary fresh pick when both queues offer work and the usual revisit allowance has been used. Attribution uses the source generation and a bounded lookup table. The archive includes tracking evictions. Late completions and pending work at shutdown can reduce credited totals.

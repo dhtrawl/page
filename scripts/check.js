@@ -171,3 +171,17 @@ for(const dur of [120,660,1800]){
   }
  }
 }
+
+for(const r of runs.filter(r=>r.phase_tag==='phase69')){
+ const blocks=r.novelty_blocks;
+ assert.ok(r.revisit_budget_trial);
+ assert.equal(blocks.reduce((total,b)=>total+b.unique_at_delivery,0),r.unique_torrents);
+ for(const [i,b] of blocks.entries()){
+  if(i%2===1)assert.notEqual(b.candidate,blocks[i-1].candidate);
+  for(const k of ['marginal_dispatched','marginal_rpc_micros','marginal_new','marginal_verified','marginal_tracking_evictions']){
+   assert.ok(Number.isSafeInteger(b[k])&&b[k]>=0);
+   if(i<60)assert.equal(b[k],0);
+  }
+  assert.ok(b.marginal_verified<=b.marginal_new);
+ }
+}
