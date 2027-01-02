@@ -155,3 +155,11 @@ A runs main `11050be` after PR #2. B uses `f591750` and enables `--adaptive-yiel
 顺序为 B → A，展示整轮均速和约 120 秒前后的分段结果。恢复分组只记录已发生的事件，未满随访的记录不作失败处理。
 
 B ran before A. The comparison separates overall throughput from the intervals before and after the saved boundary nearest 120 seconds. Incomplete recovery follow-up does not count as failure.
+
+### 6.8 六小时离线回放 / Six-hour offline replay
+
+运行 `python3 scripts/novelty_replay.py` 可用归档中的 360 对随机窗口复算。前四小时从主线和九条历史收益规则中选择，最后两小时按已选规则顺序回放。按过去 15 分钟的元数据交付选择策略，后两小时在 120 对中选择实验策略 28 次，相比固定主线的交付代理指标为 −0.48 条/秒。该值来自同一条已发生的轨迹，调度改变后的队列与跨窗口交付需要在线验证。
+
+The selected 15-minute delivery rule lost 0.48 unique deliveries/s against fixed main in the final two hours. Replay uses the historical queue and delivery times. Among admitted requests, fresh versus revisit new hashes per RPC second went from 11.83 versus 7.89 in hour one to 0.84 versus 1.43 in hour six. The previous five-minute winner predicted 16 of 24 late windows correctly. Always predicting revisit scored 19 of 24. The marginal return of adding a revisit is unknown.
+
+已获准发出的重访请求在末小时的每 RPC 秒新增收益较高。前五分钟的优势方向仅预测对末段 24 个窗口中的 16 个，固定预测重访占优则为 19 个。增加一份重访预算的边际产出仍需受控试验。
