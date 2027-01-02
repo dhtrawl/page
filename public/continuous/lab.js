@@ -1,0 +1,43 @@
+'use strict';
+const byId = id => document.getElementById(id);
+let chart, selected;
+async function loadJson(path) {
+  const response = await fetch(path, {cache: 'no-cache'});
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+async function selectRun(id) {
+  selected = id;
+  const run = await loadJson(id + '.json');
+  if (selected !== id) return;
+  byId('detail').hidden = false;
+  byId('name').textContent = run.profile + ' · ' + run.started;
+  byId('download').href = id + '.json';
+  const hours = run.hourly;
+  byId('hours').textContent = hours.length ? '按最接近整点的实测窗口，用计数差除以实际秒数。' : '本轮完整小时数为 0。JSON 中可查看已采集的窗口。';
+  byId('curve').hidden = !hours.length;
+  if (chart) chart.destroy();
+  if (hours.length) chart = new Chart(byId('curve'), {
+    type:'line',data:{labels:hours.map(h=>h.hour+' h'),datasets:[
+      {label:'去重/s',data:hours.map(h=>h.unique_per_s),borderColor:'#137e75'},
+      {label:'新哈希/s',data:hours.map(h=>h.new_per_s),borderColor:'#b86a16'}]},
+    options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}
+  });
+}
+function showError(error) { byId('state').textContent = '读取失败 / Read failed · ' + error.message; }
+async function render() {
+  const index = await loadJson('index.json');
+  const ids = Object.keys(index).sort().reverse();
+  byId('state').textContent = ids.length ? ids.length + ' 轮已归档 / archived' : '等待首轮完成并归档 / Awaiting the first archived run';
+  for (const id of ids) {
+    const r=index[id], tr=document.createElement('tr');
+    const link=document.createElement('a');
+    link.href='#'+id;link.textContent=r.started;
+    link.onclick=()=>selectRun(id).catch(showError);
+    tr.insertCell().append(link);
+    for (const v of [r.profile,r.phase,r.commit,r.duration+' s',r.status,r.summary.unique_torrents_per_sec?.toFixed(2)??'—']) tr.insertCell().textContent=v;
+    byId('runs').append(tr);
+  }
+  if (ids.length) await selectRun(ids.includes(location.hash.slice(1))?location.hash.slice(1):ids[0]);
+}
+render().catch(showError);

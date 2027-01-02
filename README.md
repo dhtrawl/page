@@ -171,3 +171,11 @@ The selected 15-minute delivery rule lost 0.48 unique deliveries/s against fixed
 前 30 分钟使用主线策略。之后随机安排相邻的 30 秒对照窗口。常规重访配额用尽、有重访到期并且新节点队列非空时，实验组可把批次中的一个位置给重访。对照组标记原本选出的新节点。两组保留主线首次调度评分。比较标记请求的 RPC 秒、新哈希、按发现窗口归因的首次验证，以及全体请求的去重交付。只有已占用全部常规重访名额的批次才可能受影响。
 
 Both arms retain main scoring. After 30 minutes, adjacent randomized 30-second blocks compare one additional due revisit with the ordinary fresh pick when both queues offer work and the usual revisit allowance has been used. Attribution uses the source generation and a bounded lookup table. The archive includes tracking evictions. Late completions and pending work at shutdown can reduce credited totals.
+
+### 持续观测 / Continuous measurements
+
+[无人值守实测与逐小时曲线 / Autonomous runs and hourly curves](https://dhtrawl.github.io/page/continuous/)
+
+自动归档每轮的二进制摘要、配置、时间窗口、实验归因和完成状态。私有原始备份在归档机上校验。小时曲线使用实际秒数和计数差。
+
+Each record preserves the pinned digest, settings, measured windows, experiment attribution and completion status. Private raw backups are verified on the archive host. Hourly curves use observed counter differences and elapsed seconds.
