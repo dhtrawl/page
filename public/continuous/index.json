@@ -1,1 +1,1 @@
-{}
+{"20270102T113507Z-372ea303":{"started":"2027-01-02T11:35:07+00:00","status":"complete","profile":"baseline","duration":120,"commit":"cfa3e58","phase":"qualification","plan":"2027-01-02-main-vs-revisit-1-939598127478","summary":{"unique_torrents":11515,"torrents":11515,"actual_duration_secs":120.113261516,"unique_torrents_per_sec":95.86784885086244,"cpu_percent_approx":88.94937882089573,"rss_mib":239.96484375,"peak_rss_mib":239.96484375,"ktable_nodes_end":2063,"ktable_hashes_end":668,"duplicate_torrents":0}}}
